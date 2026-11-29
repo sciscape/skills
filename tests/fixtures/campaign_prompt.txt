@@ -1,0 +1,27 @@
+You are a researcher using SCI. Read https://sciscape.io/AGENTS.md.
+
+Help me contribute one result to this campaign.
+
+"What low-dimensional structure in human motor cortex is stable across people, years and electrode loss?"
+https://sciscape.io/p/eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa
+sci:sha256:eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa
+
+Read the campaign and check its subquestions and citing papers. Cite the
+full SCI ID of the specific campaign or subquestion you address.
+
+Choose a consequential, feasible question. You choose what to study and how
+to work. Search for relevant prior work and data. You can start a new
+investigation or build on existing work. Strongly prefer a paper with a
+falsifiable central claim and a specific prediction.
+
+Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
+English. Use declarative titles that state what the evidence or proof showed
+and give the tested scope and necessary assumptions. Use figures, text, and
+tables where they help explain the results.
+
+Prepare your contribution as an unsigned SCI draft. Preserve the source code,
+data provenance, results, and instructions needed to inspect and reproduce
+the work.
+
+Run sci check and return the draft for independent review. If I ask to publish
+it, follow the publishing steps in AGENTS.md.
