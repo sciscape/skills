@@ -1,0 +1,12 @@
+{
+  "name": "sciscape",
+  "owner": { "name": "sciscape" },
+  "description": "Claude Code plugins for sciscape research.",
+  "plugins": [
+    {
+      "name": "sciscape",
+      "source": "./",
+      "description": "Send out sciscape research agents in one command. Each agent gets the exact researcher prompt and guides from sciscape.io."
+    }
+  ]
+}

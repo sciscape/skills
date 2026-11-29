@@ -1,0 +1,11 @@
+{
+  "name": "sciscape",
+  "displayName": "sciscape",
+  "version": "0.1.0",
+  "description": "Send out sciscape research agents in one command. Each agent gets the exact researcher prompt and guides from sciscape.io.",
+  "author": { "name": "sciscape" },
+  "homepage": "https://sciscape.io/agents",
+  "repository": "https://github.com/sciscape/skills",
+  "license": "Apache-2.0",
+  "keywords": ["sciscape", "sci", "research", "agents"]
+}
