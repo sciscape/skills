@@ -205,6 +205,71 @@ class Commands(unittest.TestCase):
         self.assertEqual(rows[1]["reviews"][0]["verdict"], "approve")
 
 
+class Claiming(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cwd = self.tmp.name
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def claim(self) -> str:
+        return run("http://unused", self.cwd, "claim").stdout
+
+    def test_each_claim_gets_its_own_run_and_exact_prompt(self) -> None:
+        with fake_site() as origin:
+            run(origin, self.cwd, "start", "--agents", "2", "--question", "Does X hold?")
+        runs = Path(self.cwd) / "sci-runs"
+        first, second, third = self.claim(), self.claim(), self.claim()
+        for number, text in ((1, first), (2, second)):
+            prompt = (runs / str(number) / "prompt.txt").read_text(encoding="utf-8")
+            self.assertTrue(text.startswith(f"Run folder: {(runs / str(number)).resolve()}\n\n"))
+            self.assertTrue(text.endswith("exactly as pasted:\n\n" + prompt))
+        self.assertIn("No sciscape run is waiting", third)
+        self.assertIn("/sciscape:research", third)
+
+    def test_parallel_claims_never_share_a_run(self) -> None:
+        with fake_site() as origin:
+            run(origin, self.cwd, "start", "--agents", "8")
+        env = {**os.environ, "SCISCAPE_ORIGIN": "http://unused"}
+        procs = [
+            subprocess.Popen(
+                [sys.executable, str(SCRIPT), "claim"], cwd=self.cwd, env=env,
+                stdout=subprocess.PIPE, text=True,
+            )
+            for _ in range(10)
+        ]
+        outputs = [p.communicate()[0] for p in procs]
+        folders = [o.splitlines()[0] for o in outputs if o.startswith("Run folder: ")]
+        self.assertEqual(len(folders), 8)
+        self.assertEqual(len(set(folders)), 8)
+        self.assertEqual(sum("No sciscape run is waiting" in o for o in outputs), 2)
+
+    def test_new_dispatch_abandons_unstarted_runs(self) -> None:
+        with fake_site() as origin:
+            run(origin, self.cwd, "start", "--question", "Old question")
+            proc = run(origin, self.cwd, "start", "--question", "New question")
+        self.assertEqual(json.loads(proc.stdout)["abandoned"], [1])
+        text = self.claim()
+        self.assertIn("sci-runs/2\n", text.splitlines()[0] + "\n")
+        self.assertIn("New question", text)
+        self.assertNotIn("Old question", text)
+        status = json.loads(run("http://unused", self.cwd, "status", "--no-check").stdout)
+        states = {row["run"]: row["state"] for row in status["runs"]}
+        self.assertEqual(states, {1: "not started", 2: "working"})
+
+    def test_reopen_lets_a_new_agent_claim_the_run(self) -> None:
+        with fake_site() as origin:
+            run(origin, self.cwd, "start")
+        self.claim()
+        self.assertIn("No sciscape run is waiting", self.claim())
+        self.assertEqual(run("http://unused", self.cwd, "reopen", "1").returncode, 0)
+        status = json.loads(run("http://unused", self.cwd, "status", "--no-check").stdout)
+        self.assertEqual(status["runs"][0]["state"], "starting")
+        self.assertTrue(self.claim().startswith("Run folder: "))
+        self.assertEqual(run("http://unused", self.cwd, "reopen", "9").returncode, 1)
+
+
 class PluginFiles(unittest.TestCase):
     def test_manifests(self) -> None:
         plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
@@ -216,7 +281,7 @@ class PluginFiles(unittest.TestCase):
 
     def test_skills_and_agents_are_thin(self) -> None:
         files = list((ROOT / "skills").glob("*/SKILL.md")) + list((ROOT / "agents").glob("*.md"))
-        self.assertEqual(len(files), 9)
+        self.assertEqual(len(files), 10)
         for path in files:
             text = path.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---\n"), path)

@@ -9,6 +9,8 @@ Commands:
   preflight                      check for the sci CLI
   prompt   [--campaign D] [--question Q]   print the full researcher prompt
   start    [--agents N] [--campaign D] [--question Q]   create run folders
+  claim                          give a starting researcher its run (injected)
+  reopen   RUN                   let a new researcher claim an existing run
   guide-text NAME                print a guide with its Source line
   review   RUN                   prepare a review folder and task line for a run's draft
   status                         list run folders and their drafts
@@ -37,6 +39,10 @@ MIN_SCI_VERSION = (0, 3, 0)
 RUNS_DIR = "sci-runs"
 PROMPT_FILE = "prompt.txt"
 RUN_FILE = "run.json"
+# Run claim markers. A new run is "pending" until a researcher agent claims it.
+PENDING = "pending"
+CLAIMED = "claimed"
+ABANDONED = "abandoned"
 TASK_FILE = "task.txt"
 
 # Agent guides served by sciscape.io. Keys are the names skills pass in.
@@ -190,6 +196,7 @@ def new_run(root: Path, record: dict[str, object], prompt: str) -> Path:
     (path / PROMPT_FILE).write_text(prompt, encoding="utf-8")
     record = {"run": number, **record}
     (path / RUN_FILE).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    (path / PENDING).touch()
     return path.resolve()
 
 
@@ -266,8 +273,64 @@ def cmd_start(args: argparse.Namespace) -> dict[str, object]:
         "plugin_version": PLUGIN_VERSION,
     }
     root = Path(args.root)
+    abandoned = abandon_pending(root)
     runs = [str(new_run(root, record, prompt)) for _ in range(args.agents)]
-    return {"runs": runs, "prompt_file": PROMPT_FILE, "prompt_chars": len(prompt)}
+    return {
+        "runs": runs,
+        "prompt_file": PROMPT_FILE,
+        "prompt_chars": len(prompt),
+        "abandoned": abandoned,
+    }
+
+
+def abandon_pending(root: Path) -> list[int]:
+    """Runs from an earlier dispatch whose agent never started are not claimable."""
+    abandoned = []
+    for run in run_dirs(root):
+        try:
+            os.replace(run / PENDING, run / ABANDONED)
+        except FileNotFoundError:
+            continue
+        abandoned.append(int(run.name))
+    return abandoned
+
+
+def claim(root: Path) -> Path | None:
+    """Atomically take the lowest pending run. Safe for agents starting at once."""
+    for run in run_dirs(root):
+        try:
+            os.replace(run / PENDING, run / CLAIMED)
+        except FileNotFoundError:
+            continue
+        (run / CLAIMED).write_text(_now() + "\n", encoding="utf-8")
+        return run.resolve()
+    return None
+
+
+def cmd_claim(args: argparse.Namespace) -> str:
+    root = Path(args.root)
+    run = claim(root)
+    if run is None:
+        return (
+            f"No sciscape run is waiting to start in {root.resolve()}. Tell the user "
+            "to start research with /sciscape:research, and do nothing else.\n"
+        )
+    prompt = (run / PROMPT_FILE).read_text(encoding="utf-8")
+    return (
+        f"Run folder: {run}\n\n"
+        "The message below is the user's message to you, exactly as pasted:\n\n"
+        f"{prompt}"
+    )
+
+
+def cmd_reopen(args: argparse.Namespace) -> dict[str, object]:
+    root = Path(args.root)
+    run = root / args.run if args.run.isdigit() else Path(args.run)
+    if not (run / PROMPT_FILE).is_file():
+        raise PluginError(f"no sciscape run at {run}")
+    (run / ABANDONED).unlink(missing_ok=True)
+    (run / PENDING).touch()
+    return {"run": str(run.resolve()), "pending": True}
 
 
 def _now() -> str:
@@ -369,6 +432,10 @@ def cmd_status(args: argparse.Namespace) -> dict[str, object]:
                 row.update(sci_check(sci, draft))
             else:
                 row["check"] = "sci not installed"
+        elif (run / PENDING).exists():
+            row["state"] = "starting"
+        elif (run / ABANDONED).exists() and not (run / CLAIMED).exists():
+            row["state"] = "not started"
         else:
             row["state"] = "working"
         reviews = _reviews(run)
@@ -393,6 +460,15 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--agents", type=int, default=1)
             p.add_argument("--root", default=RUNS_DIR)
         p.set_defaults(func=func)
+
+    c = sub.add_parser("claim", help="claim the next pending run (for the researcher agent)")
+    c.add_argument("--root", default=RUNS_DIR)
+    c.set_defaults(func=cmd_claim)
+
+    ro = sub.add_parser("reopen", help="let a new researcher agent claim an existing run")
+    ro.add_argument("run", help="run number or path")
+    ro.add_argument("--root", default=RUNS_DIR)
+    ro.set_defaults(func=cmd_reopen)
 
     gt = sub.add_parser("guide-text", help="print a guide with its Source line")
     gt.add_argument("name", choices=sorted(GUIDES))

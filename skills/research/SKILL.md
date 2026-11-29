@@ -39,8 +39,11 @@ Arguments: $ARGUMENTS
    run folder from the output, in the background. Each agent's entire prompt is:
 
    ```text
-   Run folder: <absolute path>
+   Start your sciscape run.
    ```
+
+   Each agent claims one of the new runs when it starts and receives that run's
+   saved prompt automatically. Do not pass the prompt or folder yourself.
 
 5. **Tell the user** how many agents started and their folders, and that
    `/sciscape:status` shows progress and `/sciscape:review <run>` starts a review.
@@ -49,8 +52,12 @@ Arguments: $ARGUMENTS
 
 7. **Later requests about a run** ("publish run 2", "revise run 1") go to that
    run's agent with SendMessage, in the user's words. If that agent is no longer
-   available, start a new `sciscape:researcher` whose prompt is
-   `Run folder: <path>` with the user's request on the next line.
+   available, reopen the run and start a new `sciscape:researcher` whose entire
+   prompt is the user's request:
+
+   ```sh
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sciscape.py" reopen <run>
+   ```
 
 If an agent reports that a command was denied, tell the user which command it
 was. Background agents cannot ask for permission; the plugin README lists the
