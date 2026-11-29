@@ -3,27 +3,31 @@ name: Checks
 on:
   push:
   pull_request:
-  schedule:
-    - cron: "17 6 * * 1"  # weekly: catch sciscape.io page changes
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  offline:
+  tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.x"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
 
-  live:
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
-      - run: python -m unittest tests.test_live -v
-        env:
-          SCISCAPE_LIVE: "1"
+          node-version: "22"
+      - run: npx --yes @anthropic-ai/claude-code plugin validate . --strict

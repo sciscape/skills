@@ -1,0 +1,25 @@
+name: Live site
+
+# Checks that sciscape.io still serves the prompt and guides the way the plugin
+# reads them. Runs weekly and on demand, not on pull requests, so a site outage
+# never blocks unrelated changes.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: python -m unittest tests.test_live -v
+        env:
+          SCISCAPE_LIVE: "1"
