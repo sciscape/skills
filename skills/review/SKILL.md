@@ -15,15 +15,13 @@ Arguments: $ARGUMENTS
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sciscape.py" review <run>
    ```
 
-   It saves a prompt file: one line naming the draft and the review folder, then
-   the current https://sciscape.io/md/REVIEW.md. If it fails, show the error and
-   stop. Never write review instructions yourself.
+   It creates the review folder and prints a `task` line naming the draft and
+   that folder. If it fails, show the error and stop. Never write review
+   instructions yourself: the reviewer starts with the current
+   https://sciscape.io/md/REVIEW.md already loaded.
 
-2. Start one `sciscape:reviewer` agent in the background. Its entire prompt is:
-
-   ```text
-   Prompt file: <prompt_file from the output>
-   ```
+2. Start one `sciscape:reviewer` agent in the background. Its entire prompt is
+   the `task` line from the output, unchanged.
 
    Do not tell it anything about the draft or about any earlier review.
 

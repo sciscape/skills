@@ -187,9 +187,15 @@ class Commands(unittest.TestCase):
             second = json.loads(run(origin, self.cwd, "review", str(draft)).stdout)
         self.assertTrue(first["review_dir"].endswith("/review"))
         self.assertTrue(second["review_dir"].endswith("/review-2"))
-        text = Path(first["prompt_file"]).read_text(encoding="utf-8")
-        self.assertTrue(text.startswith(f"Review the unsigned SCI draft at {draft.resolve()}."))
-        self.assertIn("/md/REVIEW.md\n\n# Research review and replication", text)
+        self.assertTrue(Path(first["review_dir"]).is_dir())
+        self.assertEqual(
+            first["task"],
+            f"Review the unsigned SCI draft at {draft.resolve()}. "
+            f"Write your review files in {first['review_dir']}/.",
+        )
+        self.assertEqual(Path(first["task_file"]).read_text(encoding="utf-8"), first["task"] + "\n")
+        self.assertTrue(second["task"].endswith(f"{second['review_dir']}/."))
+        self.assertEqual([p.name for p in Path(first["review_dir"]).iterdir()], ["task.txt"])
 
         Path(first["review_dir"], "report.json").write_text('{"verdict": "approve"}', encoding="utf-8")
         status = json.loads(run("http://unused", self.cwd, "status", "--no-check").stdout)
@@ -210,7 +216,7 @@ class PluginFiles(unittest.TestCase):
 
     def test_skills_and_agents_are_thin(self) -> None:
         files = list((ROOT / "skills").glob("*/SKILL.md")) + list((ROOT / "agents").glob("*.md"))
-        self.assertEqual(len(files), 8)
+        self.assertEqual(len(files), 9)
         for path in files:
             text = path.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---\n"), path)

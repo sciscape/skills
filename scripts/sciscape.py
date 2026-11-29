@@ -10,7 +10,7 @@ Commands:
   prompt   [--campaign D] [--question Q]   print the full researcher prompt
   start    [--agents N] [--campaign D] [--question Q]   create run folders
   guide-text NAME                print a guide with its Source line
-  review   RUN                   prepare a review prompt for a run's draft
+  review   RUN                   prepare a review folder and task line for a run's draft
   status                         list run folders and their drafts
 
 Standard library only. Python 3.11 or later.
@@ -37,6 +37,7 @@ MIN_SCI_VERSION = (0, 3, 0)
 RUNS_DIR = "sci-runs"
 PROMPT_FILE = "prompt.txt"
 RUN_FILE = "run.json"
+TASK_FILE = "task.txt"
 
 # Agent guides served by sciscape.io. Keys are the names skills pass in.
 GUIDES = {
@@ -273,12 +274,6 @@ def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
-def guide_prompt(name: str, task: str) -> str:
-    """One task line, a Source line, then the guide text unchanged."""
-    path = GUIDES[name]
-    return f"{task.strip()}\n\n{with_source(path, fetch(origin() + path))}"
-
-
 def cmd_guide_text(args: argparse.Namespace) -> str:
     """Print a Source line and the guide text, for injection into a skill."""
     path = GUIDES[args.name]
@@ -305,13 +300,14 @@ def cmd_review(args: argparse.Namespace) -> dict[str, object]:
         f"Review the unsigned SCI draft at {run / 'draft'}. "
         f"Write your review files in {review_dir}/."
     )
-    prompt_file = review_dir / PROMPT_FILE
-    prompt_file.write_text(guide_prompt("review", task), encoding="utf-8")
+    task_file = review_dir / TASK_FILE
+    task_file.write_text(task + "\n", encoding="utf-8")
     return {
         "run": str(run),
         "draft": str(run / "draft"),
         "review_dir": str(review_dir),
-        "prompt_file": str(prompt_file),
+        "task": task,
+        "task_file": str(task_file),
         "review_number": number,
     }
 
