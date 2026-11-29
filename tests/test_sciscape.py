@@ -279,8 +279,25 @@ class PluginFiles(unittest.TestCase):
         self.assertEqual(market["plugins"][0]["source"], "./")
         self.assertEqual(plugin["version"], sciscape.PLUGIN_VERSION)
 
+    def test_agent_wiring(self) -> None:
+        """The validator misses these: an unlisted agent or a missing preloaded skill."""
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+        listed = sorted(plugin["agents"])
+        on_disk = sorted(f"./agents/{p.name}" for p in (ROOT / "agents").glob("*.md"))
+        self.assertEqual(listed, on_disk, "every agent file must be listed in plugin.json")
+        skill_dirs = [ROOT / d.removeprefix("./") for d in plugin["skills"]]
+        names = {p.parent.name for d in skill_dirs for p in d.glob("*/SKILL.md")}
+        for agent in (ROOT / "agents").glob("*.md"):
+            front = agent.read_text(encoding="utf-8").split("---\n")[1]
+            for entry in re.findall(r"^\s+-\s+(\S+)\s*$", front, re.M):
+                self.assertIn(entry.removeprefix("sciscape:"), names, f"{agent.name}: {entry}")
+
     def test_skills_and_agents_are_thin(self) -> None:
-        files = list((ROOT / "skills").glob("*/SKILL.md")) + list((ROOT / "agents").glob("*.md"))
+        files = (
+            list((ROOT / "skills").glob("*/SKILL.md"))
+            + list((ROOT / "agents" / "skills").glob("*/SKILL.md"))
+            + list((ROOT / "agents").glob("*.md"))
+        )
         self.assertEqual(len(files), 10)
         for path in files:
             text = path.read_text(encoding="utf-8")
