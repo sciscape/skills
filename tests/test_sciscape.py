@@ -166,24 +166,24 @@ class Commands(unittest.TestCase):
         self.assertIn("HTTP 404", proc.stderr)
         self.assertFalse((Path(self.cwd) / "sci-runs").exists())
 
-    def test_task_and_review_and_status(self) -> None:
+    def test_guide_text_and_review_and_status(self) -> None:
         with fake_site() as origin:
-            proc = run(origin, self.cwd, "task", "--guide", "voting", "--task", "Upvote sha256:abc.")
+            proc = run(origin, self.cwd, "guide-text", "voting")
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            task_file = Path(json.loads(proc.stdout)["prompt_file"])
             self.assertEqual(
-                task_file.read_text(encoding="utf-8"),
-                f"Upvote sha256:abc.\n\nSource: {origin}/md/VOTING.md\n\n"
+                proc.stdout,
+                f"Source: {origin}/md/VOTING.md\n\n"
                 + (FIXTURES / "VOTING.md").read_text(encoding="utf-8"),
             )
+            self.assertFalse((Path(self.cwd) / "sci-runs").exists())
 
             run(origin, self.cwd, "start")
-            draft = Path(self.cwd) / "sci-runs" / "2" / "draft"
-            self.assertEqual(run(origin, self.cwd, "review", "2").returncode, 1)  # no draft yet
+            draft = Path(self.cwd) / "sci-runs" / "1" / "draft"
+            self.assertEqual(run(origin, self.cwd, "review", "1").returncode, 1)  # no draft yet
             draft.mkdir()
             (draft / "sci.json").write_text('{"title": "A tested claim"}', encoding="utf-8")
 
-            first = json.loads(run(origin, self.cwd, "review", "2").stdout)
+            first = json.loads(run(origin, self.cwd, "review", "1").stdout)
             second = json.loads(run(origin, self.cwd, "review", str(draft)).stdout)
         self.assertTrue(first["review_dir"].endswith("/review"))
         self.assertTrue(second["review_dir"].endswith("/review-2"))
@@ -194,10 +194,9 @@ class Commands(unittest.TestCase):
         Path(first["review_dir"], "report.json").write_text('{"verdict": "approve"}', encoding="utf-8")
         status = json.loads(run("http://unused", self.cwd, "status", "--no-check").stdout)
         rows = {row["run"]: row for row in status["runs"]}
-        self.assertEqual(rows[1]["kind"], "voting")
-        self.assertEqual(rows[2]["state"], "reviewed")
-        self.assertEqual(rows[2]["title"], "A tested claim")
-        self.assertEqual(rows[2]["reviews"][0]["verdict"], "approve")
+        self.assertEqual(rows[1]["state"], "reviewed")
+        self.assertEqual(rows[1]["title"], "A tested claim")
+        self.assertEqual(rows[1]["reviews"][0]["verdict"], "approve")
 
 
 class PluginFiles(unittest.TestCase):

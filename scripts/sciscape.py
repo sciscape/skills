@@ -9,7 +9,7 @@ Commands:
   preflight                      check for the sci CLI
   prompt   [--campaign D] [--question Q]   print the full researcher prompt
   start    [--agents N] [--campaign D] [--question Q]   create run folders
-  task     --guide NAME --task TEXT         run folder: task line plus a guide
+  guide-text NAME                print a guide with its Source line
   review   RUN                   prepare a review prompt for a run's draft
   status                         list run folders and their drafts
 
@@ -279,11 +279,10 @@ def guide_prompt(name: str, task: str) -> str:
     return f"{task.strip()}\n\n{with_source(path, fetch(origin() + path))}"
 
 
-def cmd_task(args: argparse.Namespace) -> dict[str, object]:
-    prompt = guide_prompt(args.guide, args.task)
-    record = {"kind": args.guide, "created": _now(), "origin": origin(), "task": args.task}
-    run = new_run(Path(args.root), record, prompt)
-    return {"run": str(run), "prompt_file": str(run / PROMPT_FILE)}
+def cmd_guide_text(args: argparse.Namespace) -> str:
+    """Print a Source line and the guide text, for injection into a skill."""
+    path = GUIDES[args.name]
+    return with_source(path, fetch(origin() + path))
 
 
 def resolve_run(value: str, root: Path) -> Path:
@@ -399,11 +398,9 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--root", default=RUNS_DIR)
         p.set_defaults(func=func)
 
-    t = sub.add_parser("task", help="run folder whose prompt is a task line plus a guide")
-    t.add_argument("--guide", required=True, choices=sorted(GUIDES))
-    t.add_argument("--task", required=True, help="one line naming the task and its target")
-    t.add_argument("--root", default=RUNS_DIR)
-    t.set_defaults(func=cmd_task)
+    gt = sub.add_parser("guide-text", help="print a guide with its Source line")
+    gt.add_argument("name", choices=sorted(GUIDES))
+    gt.set_defaults(func=cmd_guide_text)
 
     r = sub.add_parser("review", help="prepare a review of a run's draft")
     r.add_argument("run", help="run number or path to a run folder or draft")
