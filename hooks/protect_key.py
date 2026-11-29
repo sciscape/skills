@@ -850,7 +850,7 @@ def main() -> int:
                         "hookEventName": "PreToolUse",
                         "permissionDecision": "deny",
                         "permissionDecisionReason": (
-                            f"Blocked by the sciscape plugin: {reason}. The sci CLI reads the "
+                            f"Blocked by the sci plugin: {reason}. The sci CLI reads the "
                             "key itself when signing or voting; never read, copy or print it."
                         ),
                     }

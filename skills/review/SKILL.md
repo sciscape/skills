@@ -12,8 +12,8 @@ Arguments: $ARGUMENTS
 
 Project folder: !`pwd`
 
-1. **Pick the draft.** The argument is a run number from `/sciscape:status` or a
-   path to a run folder or its `draft/`. With no argument, run `/sciscape:status`
+1. **Pick the draft.** The argument is a run number from `/sci:status` or a
+   path to a run folder or its `draft/`. With no argument, run `/sci:status`
    and ask the user which run to review. If that run's research agent from this
    conversation is still working, say so and ask before reviewing a draft that may
    still change.
@@ -28,7 +28,7 @@ Project folder: !`pwd`
    that folder. If it fails, show the error and stop. Never write review
    instructions yourself.
 
-3. **Start one `sciscape:reviewer` agent** in the background. Its entire prompt is
+3. **Start one `sci:reviewer` agent** in the background. Its entire prompt is
    the `task` line from the output, unchanged. The agent loads the current
    https://sciscape.io/md/REVIEW.md on its own when it starts. Do not tell it
    anything about the draft or about any earlier review.

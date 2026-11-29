@@ -1,6 +1,6 @@
 ---
 name: status
-description: Show the state of sciscape research runs started by the sciscape plugin, with each draft's title, sci check result and reviews. Use when the user asks how their sciscape agents or runs are doing.
+description: Show the state of sciscape research runs started by the sci plugin, with each draft's title, sci check result and reviews. Use when the user asks how their sciscape agents or runs are doing.
 argument-hint: '[--no-check]'
 allowed-tools:
   - Bash(pwd)

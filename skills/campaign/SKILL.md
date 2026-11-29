@@ -8,7 +8,7 @@ allowed-tools:
 
 # Create a campaign or share a workflow
 
-To contribute research to an existing campaign, use `/sciscape:research --campaign <digest>` instead.
+To contribute research to an existing campaign, use `/sci:research --campaign <digest>` instead.
 
 The user's request: $ARGUMENTS
 

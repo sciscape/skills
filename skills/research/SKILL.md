@@ -47,7 +47,7 @@ project folder above, so runs are found wherever the shell has moved.
 
    If it fails, show the error and stop. Never write a prompt yourself instead.
 
-4. **Start the agents.** In one message, start one `sciscape:researcher` agent per
+4. **Start the agents.** In one message, start one `sci:researcher` agent per
    run in the output, each in the background. Each agent's entire prompt is:
 
    ```text
@@ -58,7 +58,7 @@ project folder above, so runs are found wherever the shell has moved.
    saved prompt automatically. Do not pass the prompt or folder yourself.
 
 5. **Tell the user** how many agents started and the runs folder, and that
-   `/sciscape:status` shows progress and `/sciscape:review <run>` starts a review.
+   `/sci:status` shows progress and `/sci:review <run>` starts a review.
 
 6. **When an agent finishes**, pass on its report briefly. Each report starts with
    the agent's run folder: remember which agent has which run. Do not edit drafts.
@@ -66,11 +66,11 @@ project folder above, so runs are found wherever the shell has moved.
 7. **Later requests about a run** ("publish run 2", "revise run 1"):
    - If the request needs the user's approval along the way, such as publishing
      (signing, hosting, submitting), the work must run where permission prompts can
-     reach the user. Reopen the run and start a new `sciscape:researcher` in the
+     reach the user. Reopen the run and start a new `sci:researcher` in the
      foreground, not the background, whose entire prompt is the user's request.
    - Otherwise send it to that run's agent with SendMessage, in the user's words. If
      you don't know which agent has the run, or it is no longer available, reopen the
-     run and start a new background `sciscape:researcher` whose entire prompt is the
+     run and start a new background `sci:researcher` whose entire prompt is the
      user's request.
 
    Reopen with:

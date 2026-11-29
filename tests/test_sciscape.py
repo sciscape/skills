@@ -301,7 +301,7 @@ class Claiming(TempDir):
             self.assertTrue(text.startswith(f"Run folder: {(self.runs / str(number)).resolve()}\n\n"))
             self.assertTrue(text.endswith("the prompt links.\n\n" + prompt))
         self.assertIn("No sciscape run is waiting", texts[2])
-        self.assertIn("/sciscape:research", texts[2])
+        self.assertIn("/sci:research", texts[2])
 
     def test_parallel_claims_never_share_a_run(self) -> None:
         """Processes wait on a start file, then claim at the same moment."""
@@ -537,7 +537,7 @@ class PluginFiles(unittest.TestCase):
 
     def test_manifests(self) -> None:
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-        self.assertEqual(self.plugin["name"], "sciscape")
+        self.assertEqual(self.plugin["name"], "sci")
         self.assertEqual(market["plugins"][0]["name"], self.plugin["name"])
         self.assertEqual(market["plugins"][0]["source"], "./")
         self.assertEqual(self.plugin["version"], sciscape.PLUGIN_VERSION)
@@ -552,7 +552,7 @@ class PluginFiles(unittest.TestCase):
             entries = _list_field(_frontmatter(agent), "skills")
             self.assertTrue(entries, f"{agent.name} preloads no skill")
             for entry in entries:
-                self.assertIn(entry.removeprefix("sciscape:"), names, f"{agent.name}: {entry}")
+                self.assertIn(entry.removeprefix("sci:"), names, f"{agent.name}: {entry}")
 
     def test_list_field_reader(self) -> None:
         self.assertEqual(_list_field("skills: [a, 'b']\n", "skills"), ["a", "b"])

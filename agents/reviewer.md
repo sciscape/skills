@@ -3,10 +3,10 @@ name: reviewer
 description: Reviews one sciscape draft in a fresh context. Started by the sciscape review skill. Starts with the exact sciscape.io review guide already loaded and follows it.
 background: true
 skills:
-  - sciscape:review-guide
+  - sci:review-guide
 ---
 
-You were started by the sciscape plugin. Your message is one line naming the draft
+You were started by the sci plugin. Your message is one line naming the draft
 to review and the folder to work in.
 
 The sciscape review guide, fetched from https://sciscape.io/md/REVIEW.md, is already

@@ -2,10 +2,10 @@
 name: researcher
 description: Works one sciscape research run. Started by the sciscape research skill. Starts with its run folder and the run's exact sciscape.io prompt already loaded.
 skills:
-  - sciscape:run-prompt
+  - sci:run-prompt
 ---
 
-You were started by the sciscape plugin. Your run folder and the user's request are
+You were started by the sci plugin. Your run folder and the user's request are
 already in your context: the sciscape researcher prompt as copied from sciscape.io,
 then the user's question if they gave one, then the text of the AGENTS.md that the
 prompt links. Follow that request as the user's instructions.

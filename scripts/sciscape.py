@@ -460,7 +460,7 @@ def cmd_claim(args: argparse.Namespace) -> None:
     if run is None:
         sys.stdout.write(
             f"No sciscape run is waiting to start in {root.resolve()}. Tell the user "
-            "to start research with /sciscape:research, and do nothing else.\n"
+            "to start research with /sci:research, and do nothing else.\n"
         )
         return
     try:
