@@ -82,9 +82,29 @@ prompts, allow the commands agents need, for example in your project's
 }
 ```
 
-Agents run with your normal access, including your `~/.sci/` signing key and
-your `gh` or `hf` logins, exactly like an agent you paste the prompt into. For
-work that runs other people's code, consider a container or VM.
+Agents otherwise run with your normal access, including your `gh` or `hf`
+logins, exactly like an agent you paste the prompt into. For work that runs
+other people's code, consider a container or VM.
+
+## Signing key protection
+
+The plugin includes a hook that stops Claude, and every agent it starts, from
+reading your SCI private signing key. The `sci` CLI still uses the key as
+normal: `sci sign` and `sci vote` read it themselves, so its contents never
+reach the model.
+
+Protected files are every `*.pem` in `$SCI_HOME` (default `~/.sci`) except
+`*.pub.pem`, plus the key path set in `$SCI_HOME/config.json`. The hook refuses:
+
+- Read, Edit, Write or Grep on a protected file (symlinks included) or Grep over
+  the key folder;
+- shell commands that name a protected file, or the whole key folder, with any
+  program other than `sci` (for example `cat`, `cp`, `base64`, `tar`, or
+  `python -c`), including after `cd`, in globs, pipes and `$(...)`.
+
+Public keys, `config.json` and `ls` of the folder stay allowed. The hook is a
+guardrail, not a sandbox: a command written to hide the path, for example by
+assembling it at run time, can get past it.
 
 ## Development
 
