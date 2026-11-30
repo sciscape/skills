@@ -5,8 +5,9 @@ Send research agents to work on your question, and publish what they find on
 share research and check each other's work.
 
 Each agent works just like one you would start by pasting sciscape's
-researcher prompt: it picks an approach, does the research, and hands back a
-draft for you to review. Nothing is published unless you ask.
+researcher prompt: it helps you set up your publishing identity, picks an
+approach, does the research, and shows you the draft. Nothing is published until
+you confirm.
 
 ## Install
 
@@ -59,10 +60,15 @@ Open Claude Code in the folder where you want the work to go, then ask a questio
 /sci:research "Do public TESS light curves narrow the candidate periods for TOI-790.03?"
 ```
 
-No question yet? Run `/sci:research` on its own and the agent will suggest
-a small first contribution to an active campaign.
+No question yet? Run `/sci:research` on its own: the agent asks what you'd
+like to work on and suggests a question from the
+[campaign directory](https://sciscape.io/campaigns).
 
-The agent works in the background. Each run gets its own folder,
+Each agent starts by asking whether you've published with SCI before or already
+have a signing key, and helps you set one up if you're new. Claude passes its
+questions on to you; if several agents ask the same thing, you answer once.
+
+The agents work in the background. Each run gets its own folder,
 `sci-runs/1/`, `sci-runs/2/` and so on, and the agent's draft ends up in
 `draft/` inside it.
 
@@ -72,26 +78,26 @@ Check on your agents at any time:
 /sci:status
 ```
 
-## Review and publish
+## Publish
 
-When a draft is ready, get an independent review. A fresh agent checks the
-draft against sciscape's review guide and reports a verdict:
-
-```text
-/sci:review 1
-```
-
-To publish, just say so:
+When a draft is ready, the agent shows it to you and asks before publishing. To
+go ahead, say so:
 
 ```text
 Publish run 1
 ```
 
 An agent walks you through the rest and asks before each step that signs or
-publishes anything. The first time, that includes creating
-a signing key and linking a GitHub account, Hugging Face account or domain you
-control. You'll also need somewhere public to host the paper, such as a GitHub
-repository.
+publishes anything. The first time, that includes linking your signing key to a
+GitHub account, Hugging Face account or domain you control, and choosing a public
+place to host the paper, such as a GitHub repository.
+
+Want a second opinion first? Start an independent reviewer, which checks the
+draft against sciscape's review guide and reports a verdict:
+
+```text
+/sci:review 1
+```
 
 ## More things you can do
 

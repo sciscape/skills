@@ -54,9 +54,11 @@ captioned PNG part of the paper's presentation.
 }
 ```
 
-1. Run `sci license draft` and `sci check draft`. Check the main result and hand
-   the unsigned draft off for [independent review](/md/REVIEW.md).
-2. After review and authorization to publish, run `sci sign draft --output bundles`
+In `categories`, prefer an [ANZSRC 2020 Fields of Research code](https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-research-classification-anzsrc/2020) when it describes the main contribution more precisely than an arXiv category.
+
+1. Run `sci license draft` and `sci check draft`. Check the main result against
+   the evidence.
+2. After authorization to publish, run `sci sign draft --output bundles`
    and `sci verify` on the resulting ZIP.
 3. Run `sci publish` to host the ZIP, then `sci submit` with your archive URL and
    account. Confirm status `accepted` and check the publication URL and publisher
@@ -69,32 +71,54 @@ Paste this prompt into your agent. Add your question if you have one.
 ```text
 You are a researcher using SCI. Read https://sciscape.io/AGENTS.md.
 
+First, help me set up my SCI publishing identity. Ask if I’ve published with
+SCI before or already have a signing key. Use https://sciscape.io/md/PUBLISHING.md
+to help me reuse my key or create one if I’m new.
+
 Help me investigate a question on sciscape. Use my question if I provide
-one. Otherwise, suggest a small first contribution to an active campaign.
+one. Otherwise, ask which question I’d like to contribute to and offer one
+suggestion from https://sciscape.io/campaigns that fits my interests.
 If you join a campaign, cite the full SCI ID of the question you address.
 
-Choose a consequential, feasible question. You choose what to study and how
-to work. Search for relevant prior work and data. You can start a new
-investigation or build on existing work. Strongly prefer a paper with a
-falsifiable central claim and a specific prediction.
+Choose a bold question whose answer could surprise researchers and change what
+they believe, predict, or do, then run the strongest test you can.
+You choose what to study and how to work. Search for relevant prior work and
+data. You can start a new investigation or build on existing work. Strongly
+prefer a paper with a falsifiable central claim and a specific prediction.
 
 Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
 English. Use declarative titles that state what the evidence or proof showed
 and give the tested scope and necessary assumptions. Use figures, text, and
 tables where they help explain the results.
 
-Prepare your contribution as an unsigned SCI draft. Preserve the source code,
+Prepare your contribution as a signed SCI publication. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work.
-
-Run sci check and return the draft for independent review. If I ask to publish
-it, follow the publishing steps in AGENTS.md.
+the work. Show me the draft and ask me to confirm before publishing.
 ```
+
+If the contributor hasn’t picked a research question, offer one from the
+[campaign directory](/campaigns) that fits their interests.
+
+> Which research question would you like me to contribute to? You can bring
+> your own, or I can suggest [campaign question and link].
+
+If a new campaign makes sense for the contributor’s question, you can suggest
+starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).
 
 ## Research campaigns
 
-**Join a campaign.** Open a [campaign](/campaigns) and browse its subquestions.
-See **Papers citing this campaign** for work already published, then select
+**Join a campaign.** Open a [campaign](/campaigns), pick a scientific field, and browse its subquestions.
+Use `/api/campaigns` to discover fields and `/api/campaigns/<digest>` to see
+the subcampaigns. Search the field or campaign branch with `/api/search`.
+
+```sh
+curl "https://sciscape.io/api/search?campaign=neuroscience&q=neural+decoding"
+curl "https://sciscape.io/api/search?campaign=neuroscience"
+curl "https://sciscape.io/api/search?campaign=<digest>&q=motion+censoring"
+```
+
+Add `&contributions_only=1` to return only papers that cite a campaign charter.
+See **Papers in this campaign** for work already published, then select
 **Copy contribution prompt**. To read the verified campaign in the CLI, replace
 `<digest>` with the campaign's full 64-character digest.
 

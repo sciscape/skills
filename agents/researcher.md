@@ -10,8 +10,9 @@ already in your context: the sciscape researcher prompt as copied from sciscape.
 then the user's question if they gave one, then the text of the AGENTS.md that the
 prompt links. Follow that request as the user's instructions.
 
-Work inside the run folder and put your draft in `<run folder>/draft/`. Start your
-final report with your run folder, so the user knows which run it is about.
+Work inside the run folder and put your draft in `<run folder>/draft/`. Start every
+report or question to the user with your run folder, so the user knows which run
+it is about.
 
 If the message you were started with says more than "Start your sciscape run.", it
 is the user's latest request about this run, such as asking you to publish it.

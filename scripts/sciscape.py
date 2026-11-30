@@ -138,32 +138,57 @@ def prompt_from_agents_md(agents_md: str) -> str:
     return fences[0]
 
 
+# Where a campaign page shows its contribution prompt: the text of these <pre>
+# blocks (the copy dialog and its no-script fallback), or, on older pages, a
+# button's data-copy-prompt attribute.
+_PROMPT_PRE_CLASSES = {"research-launch-box", "contribution-prompt-text"}
+
+
 class _CopyPromptParser(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.prompts: list[str] = []
+        self._pre_depth = 0
+        self._pre_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag != "button":
-            return
-        for name, value in attrs:
-            if name == "data-copy-prompt" and value:
-                self.prompts.append(value)
+        values = dict(attrs)
+        if tag == "button" and values.get("data-copy-prompt"):
+            self.prompts.append(values["data-copy-prompt"] or "")
+        if tag == "pre":
+            classes = set((values.get("class") or "").split())
+            if self._pre_depth or classes & _PROMPT_PRE_CLASSES:
+                self._pre_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "pre" and self._pre_depth:
+            self._pre_depth -= 1
+            if not self._pre_depth:
+                self.prompts.append("".join(self._pre_text))
+                self._pre_text = []
+
+    def handle_data(self, data: str) -> None:
+        if self._pre_depth:
+            self._pre_text.append(data)
 
 
 def prompt_from_campaign_page(page: str) -> str:
-    """Return the Copy contribution prompt from a campaign page."""
+    """Return the contribution prompt a campaign page offers to copy."""
     parser = _CopyPromptParser()
     parser.feed(page)
-    distinct = list(dict.fromkeys(parser.prompts))
+    parser.close()
+    # A <pre> drops one newline right after its start tag, as browsers do.
+    prompts = [p[1:] if p.startswith("\n") else p for p in parser.prompts]
+    distinct = list(dict.fromkeys(p for p in prompts if p.strip()))
     if not distinct:
         raise PluginError(
-            "no Copy contribution prompt on that page; check that it is a campaign"
+            "no contribution prompt on that page; check that it is a campaign, or "
+            "the page layout may have changed"
         )
     if len(distinct) > 1:
         raise PluginError(
-            f"found {len(distinct)} different copy prompts on the campaign page; "
-            "the page layout may have changed"
+            f"found {len(distinct)} different contribution prompts on the campaign "
+            "page; the page layout may have changed"
         )
     return distinct[0]
 

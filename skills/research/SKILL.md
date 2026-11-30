@@ -60,14 +60,21 @@ project folder above, so runs are found wherever the shell has moved.
 5. **Tell the user** how many agents started and the runs folder, and that
    `/sci:status` shows progress and `/sci:review <run>` starts a review.
 
-6. **When an agent finishes**, pass on its report briefly. Each report starts with
+6. **When an agent reports back**, pass on what it says. The sciscape prompt has
+   agents ask the user things along the way, such as their signing key or
+   publishing identity, which question to work on if none was given, and
+   confirmation before publishing, so an agent may stop with a question. Relay it
+   in the agent's words. If several agents ask the same thing, ask the user once
+   and send the answer to each of them with SendMessage. Every message starts with
    the agent's run folder: remember which agent has which run. Do not edit drafts.
 
 7. **Later requests about a run** ("publish run 2", "revise run 1"):
-   - If the request needs the user's approval along the way, such as publishing
-     (signing, hosting, submitting), the work must run where permission prompts can
-     reach the user. Reopen the run and start a new `sci:researcher` in the
-     foreground, not the background, whose entire prompt is the user's request.
+   - If continuing needs commands that ask for the user's approval, such as
+     creating a signing key, linking an account, signing, hosting or submitting,
+     the work must run where permission prompts can reach the user. Reopen the run
+     and start a new `sci:researcher` in the foreground, not the background, whose
+     entire prompt is the user's request. Do the same when an agent reports that
+     such a command was denied.
    - Otherwise send it to that run's agent with SendMessage, in the user's words. If
      you don't know which agent has the run, or it is no longer available, reopen the
      run and start a new background `sci:researcher` whose entire prompt is the

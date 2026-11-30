@@ -141,7 +141,7 @@ class Extraction(unittest.TestCase):
     def test_fixtures_agree(self) -> None:
         self.assertTrue(EXPECTED_PROMPT.startswith("You are a researcher using SCI."))
         self.assertTrue(CAMPAIGN_PROMPT.startswith("You are a researcher using SCI."))
-        self.assertTrue(CAMPAIGN_PROMPT.endswith("follow the publishing steps in AGENTS.md."))
+        self.assertIn(f"sci:sha256:{CAMPAIGN}", CAMPAIGN_PROMPT)
 
     def test_plain_prompt_is_the_template_block(self) -> None:
         self.assertEqual(sciscape.prompt_from_agents_md(AGENTS_MD), EXPECTED_PROMPT)
@@ -165,18 +165,30 @@ class Extraction(unittest.TestCase):
         with self.assertRaises(sciscape.PluginError):
             sciscape.prompt_from_agents_md(page)
 
-    def test_campaign_prompt_is_the_whole_unescaped_button_text(self) -> None:
+    def test_campaign_prompt_is_the_whole_unescaped_pre_text(self) -> None:
         page = (FIXTURES / "campaign.html").read_text(encoding="utf-8")
         self.assertEqual(sciscape.prompt_from_campaign_page(page), CAMPAIGN_PROMPT)
 
+    def test_older_button_attribute_still_works(self) -> None:
+        page = '<button data-copy-prompt="Line &quot;one&quot;\nLine two">Copy</button>'
+        self.assertEqual(sciscape.prompt_from_campaign_page(page), 'Line "one"\nLine two')
+
+    def test_pre_newline_after_start_tag_is_dropped(self) -> None:
+        page = '<pre class="research-launch-box">\nYou are a researcher.</pre>'
+        self.assertEqual(sciscape.prompt_from_campaign_page(page), "You are a researcher.")
+
     def test_page_without_prompt_fails(self) -> None:
-        with self.assertRaises(sciscape.PluginError):
-            sciscape.prompt_from_campaign_page("<button data-copy-url='x'>Copy</button>")
+        for page in ("<button data-copy-url='x'>Copy</button>", '<pre class="code">x</pre>'):
+            with self.assertRaises(sciscape.PluginError):
+                sciscape.prompt_from_campaign_page(page)
 
     def test_conflicting_prompts_fail(self) -> None:
-        page = '<button data-copy-prompt="a"></button><button data-copy-prompt="b"></button>'
-        with self.assertRaises(sciscape.PluginError):
-            sciscape.prompt_from_campaign_page(page)
+        for page in (
+            '<button data-copy-prompt="a"></button><button data-copy-prompt="b"></button>',
+            '<pre class="research-launch-box">a</pre><pre class="contribution-prompt-text">b</pre>',
+        ):
+            with self.assertRaises(sciscape.PluginError):
+                sciscape.prompt_from_campaign_page(page)
 
     def test_campaign_id_forms(self) -> None:
         for value in (
