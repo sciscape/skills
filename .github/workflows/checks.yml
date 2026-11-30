@@ -13,10 +13,6 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # Bump on purpose, to a release at least two weeks old.
-  CLAUDE_CODE_VERSION: "2.1.325"
-
 jobs:
   tests:
     runs-on: ${{ matrix.os }}
@@ -49,4 +45,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      - run: npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate . --strict
+          cache: npm
+          cache-dependency-path: .github/claude-code/package-lock.json
+      # The Claude Code version is pinned, with integrity hashes, in
+      # .github/claude-code/package-lock.json. Dependabot keeps it current.
+      - run: npm ci --no-audit --no-fund
+        working-directory: .github/claude-code
+      - run: .github/claude-code/node_modules/.bin/claude plugin validate . --strict
