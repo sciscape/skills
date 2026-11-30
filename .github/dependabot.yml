@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps the pinned action hashes current. The Claude Code version in
+  # checks.yml is bumped by hand.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
