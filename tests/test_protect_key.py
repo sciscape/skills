@@ -175,6 +175,36 @@ def test_file_tool_paths(keys: Keys, tool: str, path: str, expected: str | None)
     assert keys.decide(tool, {"file_path": path}) == expected
 
 
+def _patch(*lines: str) -> str:
+    return "\n".join(["*** Begin Patch", *lines, "*** End Patch"]) + "\n"
+
+
+def test_codex_patches_match_through_edit_and_write() -> None:
+    """Codex matches apply_patch hooks by the aliases Edit and Write."""
+    config = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    entry = next(e for e in config["hooks"]["PreToolUse"] if "protect_key.py" in json.dumps(e))
+    assert re.fullmatch(entry["matcher"], "Edit")
+    assert re.fullmatch(entry["matcher"], "Write")
+
+
+@pytest.mark.parametrize(
+    ("patch", "expected"),
+    [
+        (_patch("*** Update File: <H>/key.pem", "@@", "-a", "+b"), "deny"),
+        (_patch("*** Add File: <H>/lab.pem", "+x"), "deny"),
+        (_patch("*** Delete File: <CUSTOM>"), "deny"),
+        (_patch("*** Update File: notes.md", "*** Move to: <H>/key.pem", "@@", "+x"), "deny"),
+        (_patch("*** Update File: link.pem", "@@", "+x"), "deny"),  # symlink, relative
+        (_patch("*** Add File: notes.md", "+x", "*** Update File: <H>/key.pem", "+y"), "deny"),
+        (_patch("*** Update File: <H>/key.pub.pem", "@@", "+x"), None),
+        (_patch("*** Add File: <WORK>/notes.md", "+*** Update File: <H>/key.pem"), None),
+        (_patch("*** Add File: <WORK>/notes.md", "+mentions <H>/key.pem"), None),
+    ],
+)
+def test_codex_apply_patch(keys: Keys, patch: str, expected: str | None) -> None:
+    assert keys.decide("apply_patch", {"command": patch}) == expected
+
+
 @pytest.mark.parametrize(
     ("pattern", "path", "cwd", "expected"),
     [

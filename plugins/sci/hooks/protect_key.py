@@ -19,6 +19,8 @@ are compared case-insensitively, because ~/.SCI/KEY.pem opens the same file.
 Covered:
 - Read, Edit, Write, MultiEdit, NotebookEdit and NotebookRead on a key
   (symlinks and relative paths are resolved).
+- Codex's apply_patch, on a patch that adds, updates, moves or deletes a key.
+  Codex sends its shell commands as Bash, so the Bash checks below cover them.
 - Grep whose path (or, with no path, the working directory) is a key, the key
   folder, or any folder that contains them: Grep also searches hidden folders.
 - Bash commands, split into simple commands on ; && || | & newlines, ( ),
@@ -70,6 +72,10 @@ from pathlib import Path
 
 FILE_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "NotebookRead"}
 SEARCH_TOOLS = {"Grep"}
+# Codex edits files with apply_patch, matched by hooks.json's Edit and Write.
+# Its tool_input is {"command": "<patch text>"}; these lines name the files.
+PATCH_TOOL = "apply_patch"
+PATCH_PATH_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
 
 # Case-insensitive path comparison where the filesystem usually is.
 CASE_INSENSITIVE = sys.platform in ("darwin", "win32")
@@ -986,6 +992,12 @@ def check(event: object) -> str | None:
         command = data.get("command")
         if isinstance(command, str):
             return analyze(command, ctx).reason
+    elif tool == PATCH_TOOL:
+        patch = data.get("command")
+        if isinstance(patch, str):
+            for path in PATCH_PATH_RE.findall(patch):
+                if ctx.is_key([ctx.resolve(path.strip())]):
+                    return "this patch writes, moves or deletes the SCI private signing key"
     return None
 
 
