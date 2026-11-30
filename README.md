@@ -64,9 +64,10 @@ No question yet? Run `/sci:research` on its own: the agent asks what you'd
 like to work on and suggests a question from the
 [campaign directory](https://sciscape.io/campaigns).
 
-Each agent starts by asking whether you've published with SCI before or already
-have a signing key, and helps you set one up if you're new. Claude passes its
-questions on to you; if several agents ask the same thing, you answer once.
+If you already have an SCI signing key, the agents use it automatically. If you
+don't, Claude offers to create one before the agents start, so they don't stop to
+ask. Claude passes the agents' questions on to you; if several agents ask the same
+thing, you answer once.
 
 The agents work in the background. Each run gets its own folder,
 `sci-runs/1/`, `sci-runs/2/` and so on, and the agent's draft ends up in

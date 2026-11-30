@@ -5,8 +5,9 @@ skills:
   - sci:run-prompt
 ---
 
-You were started by the sci plugin. Your run folder and the user's request are
-already in your context: the sciscape researcher prompt as copied from sciscape.io,
+You were started by the sci plugin. Your run folder, whether a signing key is
+set up, and the user's request are already in your context: the sciscape
+researcher prompt as copied from sciscape.io,
 then the user's question if they gave one, then the text of the AGENTS.md that the
 prompt links. Follow that request as the user's instructions.
 

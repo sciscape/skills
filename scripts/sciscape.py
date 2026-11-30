@@ -306,6 +306,45 @@ def new_run(root: Path, record: dict[str, object], prompt: str, stamp: int) -> P
     return path.resolve()
 
 
+# --- signing key ------------------------------------------------------------
+
+
+def sci_home() -> Path:
+    """The sci state directory: $SCI_HOME, else ~/.sci (as sci resolves it)."""
+    home = os.environ.get("SCI_HOME")
+    if home:
+        return Path(home).expanduser().absolute()
+    return Path(os.environ.get("HOME") or Path.home()).expanduser() / ".sci"
+
+
+def signing_key() -> dict[str, object]:
+    """Whether the key sci signs with by default exists. Never reads the key.
+
+    Mirrors sci: the "key" path in $SCI_HOME/config.json, else key.pem in
+    $SCI_HOME.
+    """
+    home = sci_home()
+    path = home / "key.pem"
+    try:
+        config = json.loads((home / "config.json").read_text(encoding="utf-8"))
+        if isinstance(config, dict) and isinstance(config.get("key"), str) and config["key"]:
+            path = Path(config["key"]).expanduser().absolute()
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        pass
+    return {"found": path.is_file(), "path": str(path)}
+
+
+def key_note(found: bool) -> str:
+    """One line for the researcher's context about the signing key."""
+    if not found:
+        return "Signing key: not set up yet.\n"
+    return (
+        "Signing key: set up. The user has asked that their existing key be used "
+        "automatically: sci uses it by default, so do not ask whether they have a "
+        "signing key or offer to make a new one.\n"
+    )
+
+
 # --- sci CLI ----------------------------------------------------------------
 
 
@@ -397,6 +436,7 @@ def cmd_preflight(_: argparse.Namespace) -> dict[str, object]:
             result["fix"] = upgrade
         return result
     result["ok"] = True
+    result["signing_key"] = signing_key()
     return result
 
 
@@ -495,6 +535,7 @@ def cmd_claim(args: argparse.Namespace) -> None:
         prompt = (run / PROMPT_FILE).read_text(encoding="utf-8")
         sys.stdout.write(
             f"Run folder: {run}\n\n"
+            f"{key_note(bool(signing_key()['found']))}\n"
             "Below is the user's request to you: the sciscape researcher prompt as "
             "copied from sciscape.io, then their question if they gave one, then the "
             "text of the AGENTS.md that the prompt links.\n\n"

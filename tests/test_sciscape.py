@@ -15,6 +15,7 @@ import textwrap
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +140,58 @@ class TempDir(unittest.TestCase):
 
     def claim(self) -> str:
         return run("http://unused", self.cwd, "claim").stdout
+
+
+class SigningKey(TempDir):
+    """The plugin reports whether sci's default key exists, without reading it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.home = Path(self.cwd) / "sci-home"
+        self.home.mkdir()
+        self.env = {"SCI_HOME": str(self.home)}
+
+    def preflight_key(self) -> dict[str, object]:
+        proc = run("http://unused", self.cwd, "preflight", env=self.env)
+        return json.loads(proc.stdout).get("signing_key") or {}
+
+    def claim_text(self) -> str:
+        with fake_site() as origin:
+            run(origin, self.cwd, "start")
+        return run("http://unused", self.cwd, "claim", env=self.env).stdout
+
+    def test_default_key(self) -> None:
+        key = sciscape.signing_key  # run in-process for the path rules
+        with unittest.mock.patch.dict(os.environ, self.env):
+            self.assertEqual(key(), {"found": False, "path": str(self.home / "key.pem")})
+            (self.home / "key.pem").write_text("unreadable by design\n")
+            (self.home / "key.pem").chmod(0)  # existence alone counts; never opened
+            try:
+                self.assertTrue(key()["found"])
+            finally:
+                (self.home / "key.pem").chmod(0o600)
+
+    def test_configured_key_path(self) -> None:
+        custom = Path(self.cwd) / "elsewhere" / "lab.pem"
+        custom.parent.mkdir()
+        custom.write_text("x\n")
+        (self.home / "key.pem").write_text("x\n")
+        (self.home / "config.json").write_text(json.dumps({"key": str(custom)}))
+        with unittest.mock.patch.dict(os.environ, self.env):
+            self.assertEqual(sciscape.signing_key(), {"found": True, "path": str(custom)})
+            custom.unlink()  # the configured key wins even when it is missing
+            self.assertFalse(sciscape.signing_key()["found"])
+
+    def test_agent_is_told_to_use_an_existing_key(self) -> None:
+        (self.home / "key.pem").write_text("x\n")
+        text = self.claim_text()
+        self.assertIn("\n\nSigning key: set up.", text)
+        self.assertIn("do not ask whether they have a signing key", text)
+        self.assertNotIn(str(self.home), text)  # the agent needs no path
+
+    def test_agent_is_told_when_there_is_no_key(self) -> None:
+        text = self.claim_text()
+        self.assertIn("\n\nSigning key: not set up yet.\n\nBelow", text)
 
 
 class Extraction(unittest.TestCase):

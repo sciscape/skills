@@ -35,6 +35,12 @@ project folder above, so runs are found wherever the shell has moved.
    there is only `help`, pass it on. If the user declines, or sci still does not
    work, stop.
 
+   **Signing key.** If `signing_key.found` is true, agents use it automatically:
+   don't ask about it. If false, say no key is set up and offer to create one
+   here, since background agents can't get approval to run `sci keygen`. If they
+   agree, run it and pass on its output; account and hosting come at publish time.
+   If they decline, continue: the agents will ask.
+
 3. **Create the runs.** Pass the question through a quoted heredoc so the shell
    never interprets it. Leave out `--question-file -` and the heredoc when there is
    no question:
