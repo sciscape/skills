@@ -1,20 +1,37 @@
 name: Live site
 
-# Checks that sciscape.io still serves the prompt and guides the way the plugin
-# reads them. Runs weekly and on demand, not on pull requests, so a site outage
-# never blocks unrelated changes.
+# Checks that sciscape.io still serves the prompt, guides and campaign pages the
+# way the plugin reads them. Runs weekly, on demand, and after each sciscape
+# production deploy that changes those pages: sciscape/sciscape's Deploy
+# workflow sends a sciscape-deployed repository_dispatch with the deployed
+# commit. Never runs on pull requests, so a site outage never blocks unrelated
+# changes.
 on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      sha:
+        description: Wait until sciscape.io serves this sciscape commit (optional)
+        type: string
+        default: ""
+  repository_dispatch:
+    types: [sciscape-deployed]
 
 permissions:
   contents: read
 
+# Back-to-back deploys queue rather than cancel; only the newest waits.
+concurrency:
+  group: live
+  cancel-in-progress: false
+
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      SCISCAPE_SHA: ${{ github.event.client_payload.sha || inputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +43,12 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: python -m pip install --group dev
-      - run: python -m pytest tests/test_live.py -v
+      # The deploy's own smoke check has already passed, but another edge
+      # location can still serve the previous Worker for a short while.
+      - name: Wait for sciscape.io to serve the deployed commit
+        if: env.SCISCAPE_SHA != ''
+        run: python .github/scripts/live.py wait "$SCISCAPE_SHA"
+      - id: tests
+        run: python -m pytest tests/test_live.py -v
         env:
           SCISCAPE_LIVE: "1"

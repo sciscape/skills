@@ -18,8 +18,9 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET"]
 ignore = ["RET505"]
 
 [tool.pyrefly]
-project-includes = ["plugins", "tests"]
+project-includes = ["plugins", "tests", ".github/scripts"]
 python-version = "3.11"
-# The tests import sciscape after adding this folder to sys.path at run time,
-# which a type checker cannot follow. The hooks are loaded by file path.
-search-path = ["plugins/sci/scripts"]
+# The tests and workflow helpers import modules after adding these folders to
+# sys.path at run time, which a type checker cannot follow. The hooks are
+# loaded by file path.
+search-path = ["plugins/sci/scripts", ".github/scripts"]

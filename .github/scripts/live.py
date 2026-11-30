@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Helpers for the Live site workflow (.github/workflows/live.yml).
+
+Commands:
+  wait SHA       wait until sciscape.io serves the sciscape commit SHA
+  failed REPORT  print the tests that failed in a pytest JUnit XML report
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+from collections.abc import Callable
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "sci" / "scripts"))
+import sciscape
+
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def served_commit() -> str | None:
+    """Return the sciscape commit sciscape.io serves, or None if unreadable."""
+    try:
+        version = json.loads(sciscape.fetch(sciscape.origin() + "/api/version"))
+    except (sciscape.PluginError, ValueError):
+        return None
+    commit = version.get("commit") if isinstance(version, dict) else None
+    return commit if isinstance(commit, str) else None
+
+
+def wait(
+    sha: str,
+    *,
+    attempts: int = 30,
+    delay: float = 10.0,
+    served: Callable[[], str | None] = served_commit,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Poll until sciscape.io serves `sha`. Return False if it never does.
+
+    A later deploy can replace `sha` before this sees it, so a timeout is only
+    a warning: the checks then run against the site as it is.
+    """
+    if not COMMIT.fullmatch(sha):
+        raise SystemExit(f"not a full commit SHA: {sha!r}")
+    for attempt in range(1, attempts + 1):
+        current = served()
+        if current == sha:
+            print(f"sciscape.io serves {sha}.", flush=True)
+            return True
+        if attempt < attempts:
+            print(
+                f"sciscape.io serves {current or 'no readable version'}; "
+                f"waiting for {sha} ({attempt}/{attempts}).",
+                flush=True,
+            )
+            sleep(delay)
+    print(
+        f"::warning::sciscape.io did not serve {sha} after {attempts} checks; "
+        "checking the site as it is.",
+        flush=True,
+    )
+    return False
+
+
+def failed(report: Path) -> list[str]:
+    """Return the names of failed or errored tests, or [] if there is no report."""
+    try:
+        root = ET.parse(report).getroot()
+    except (OSError, ET.ParseError):
+        return []
+    return [
+        case.get("name", "?")
+        for case in root.iter("testcase")
+        if case.find("failure") is not None or case.find("error") is not None
+    ]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("wait").add_argument("sha")
+    commands.add_parser("failed").add_argument("report", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "wait":
+        wait(args.sha)
+    else:
+        for name in failed(args.report):
+            print(name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
