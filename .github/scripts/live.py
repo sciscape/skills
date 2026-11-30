@@ -2,14 +2,17 @@
 """Helpers for the Live site workflow (.github/workflows/live.yml).
 
 Commands:
-  wait SHA       wait until sciscape.io serves the sciscape commit SHA
-  failed REPORT  print the tests that failed in a pytest JUnit XML report
+  wait SHA          wait until sciscape.io serves the sciscape commit SHA
+  failed REPORT     print the tests that failed in a pytest JUnit XML report
+  refresh-fixtures  copy the live prompt pages into tests/fixtures
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import os
 import re
 import sys
 import time
@@ -17,10 +20,18 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "sci" / "scripts"))
-import sciscape
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "plugins" / "sci" / "scripts"))
+import sciscape  # noqa: E402
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
+FIXTURES = REPO / "tests" / "fixtures"
+# The campaign the fixtures copy. tests/test_live.py compares the same one.
+FIXTURE_CAMPAIGN = "eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa"
+# The <pre> elements a campaign page offers the copy prompt in.
+_PROMPT_PRE = re.compile(
+    r'(<pre class="(?:contribution-prompt-text|research-launch-box)"[^>]*>)(.*?)(</pre>)', re.S
+)
 
 
 def served_commit() -> str | None:
@@ -81,17 +92,51 @@ def failed(report: Path) -> list[str]:
     ]
 
 
+def refresh_fixtures(fixtures: Path = FIXTURES) -> list[str]:
+    """Copy the live prompt pages into `fixtures` and return the changed file names.
+
+    AGENTS.md is copied whole. campaign.html is a trimmed page, so only the
+    prompt inside it is replaced. REVIEW.md and VOTING.md are stand-ins the
+    tests compare byte for byte, not copies, so they are left alone.
+    """
+    agents_md = sciscape.fetch(sciscape.origin() + sciscape.GUIDES["agents"])
+    prompt = sciscape.campaign_prompt(FIXTURE_CAMPAIGN)[0]
+    escaped = html.escape(prompt, quote=False).replace('"', "&quot;")
+    page, count = _PROMPT_PRE.subn(
+        lambda match: match[1] + escaped + match[3],
+        (fixtures / "campaign.html").read_text(encoding="utf-8"),
+    )
+    if not count:
+        raise SystemExit("tests/fixtures/campaign.html has no prompt <pre> to replace")
+    changed = []
+    for name, text in {
+        "AGENTS.md": agents_md,
+        "campaign_prompt.txt": prompt,
+        "campaign.html": page,
+    }.items():
+        path = fixtures / name
+        if path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8")
+            changed.append(name)
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("wait").add_argument("sha")
     commands.add_parser("failed").add_argument("report", type=Path)
+    commands.add_parser("refresh-fixtures")
     args = parser.parse_args(argv)
     if args.command == "wait":
         wait(args.sha)
-    else:
+    elif args.command == "failed":
         for name in failed(args.report):
             print(name)
+    else:
+        os.environ.pop("SCISCAPE_ORIGIN", None)  # always the real site
+        for name in refresh_fixtures():
+            print(f"updated tests/fixtures/{name}")
     return 0
 
 
