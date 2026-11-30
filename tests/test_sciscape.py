@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
 SCRIPT = ROOT / "scripts" / "sciscape.py"
 CAMPAIGN = "eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa"
+# A campaign that editors marked superseded by CAMPAIGN: its page offers
+# CAMPAIGN's contribution prompt.
+SUPERSEDED = "0123456789ab" + "c" * 52
 TIMEOUT = 60
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -46,6 +49,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/AGENTS.md": lambda: self._ok(_body("AGENTS.md")),
             f"/p/{CAMPAIGN}": lambda: self._ok(_body("campaign.html")),
             f"/p/{CAMPAIGN[:12]}": lambda: self._redirect(f"/p/{CAMPAIGN}"),
+            f"/p/{SUPERSEDED}": lambda: self._ok(_body("campaign.html")),
             "/md/REVIEW.md": lambda: self._ok(_body("REVIEW.md")),
             "/md/VOTING.md": lambda: self._ok(_body("VOTING.md")),
             "/md/CAMPAIGNS.md": lambda: self._ok(b"# Campaigns and shared workflows\n\nFixture.\n"),
@@ -217,6 +221,13 @@ class Fetching(TempDir):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         record = json.loads((self.runs / "1" / "run.json").read_text())
         self.assertEqual(record["campaign"], CAMPAIGN)  # full digest, not the prefix
+
+    def test_campaign_records_the_id_the_prompt_cites(self) -> None:
+        with fake_site() as origin:
+            proc = run(origin, self.cwd, "start", "--campaign", SUPERSEDED)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        record = json.loads((self.runs / "1" / "run.json").read_text())
+        self.assertEqual(record["campaign"], CAMPAIGN)  # the replacement, not the page fetched
 
     def test_cross_site_redirect_is_refused(self) -> None:
         with fake_site() as origin:
@@ -511,11 +522,11 @@ class GuidesAndPreflight(TempDir):
         bin_dir = Path(self.cwd) / "bin"
         bin_dir.mkdir()
         fake = bin_dir / "sci"
-        fake.write_text("#!/bin/sh\necho 'sci 0.3.0 (pysci 0.3.0, SCI protocol 0.1)'\n")
+        fake.write_text("#!/bin/sh\necho 'sci 0.4.0 (pysci 0.4.0, SCI protocol 0.1)'\n")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         out = json.loads(run("http://unused", self.cwd, "preflight", env={"PATH": str(bin_dir)}).stdout)
         self.assertTrue(out["ok"], out)
-        fake.write_text("#!/bin/sh\necho 'sci 0.2.9 (pysci 0.2.9)'\n")
+        fake.write_text("#!/bin/sh\necho 'sci 0.3.9 (pysci 0.3.9, SCI protocol 0.1)'\n")
         out = json.loads(run("http://unused", self.cwd, "preflight", env={"PATH": str(bin_dir)}).stdout)
         self.assertFalse(out["ok"])
 

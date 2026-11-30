@@ -41,7 +41,8 @@ from pathlib import Path
 
 PLUGIN_VERSION = "0.1.0"
 DEFAULT_ORIGIN = "https://sciscape.io"
-MIN_SCI_VERSION = (0, 3, 0)
+# 0.4.0 adds campaign-scoped search, which campaign prompts rely on.
+MIN_SCI_VERSION = (0, 4, 0)
 RUNS_DIR = "sci-runs"
 REVIEWS_DIR = "sci-reviews"
 MIN_PYTHON = (3, 11)
@@ -201,11 +202,17 @@ def campaign_id(value: str) -> str:
 
 
 def campaign_prompt(campaign: str) -> tuple[str, str]:
-    """Return the campaign's copy prompt and its full 64-character digest."""
+    """Return the campaign's copy prompt and the full digest it asks agents to cite.
+
+    The prompt names the contribution target, which can differ from the page
+    fetched: editors may mark a campaign superseded or the same question as
+    another, and the prompt then cites the replacement. Use the page's own
+    digest only if the prompt names none.
+    """
     page, final_url = fetch_with_url(f"{origin()}/p/{campaign_id(campaign)}")
     prompt = prompt_from_campaign_page(page)
-    match = re.search(r"/p/([0-9a-f]{64})", final_url) or re.search(
-        r"sci:sha256:([0-9a-f]{64})", prompt
+    match = re.search(r"sci:sha256:([0-9a-f]{64})", prompt) or re.search(
+        r"/p/([0-9a-f]{64})", final_url
     )
     return prompt, match.group(1) if match else campaign_id(campaign)
 
