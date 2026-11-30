@@ -138,9 +138,8 @@ def prompt_from_agents_md(agents_md: str) -> str:
     return fences[0]
 
 
-# Where a campaign page shows its contribution prompt: the text of these <pre>
-# blocks (the copy dialog and its no-script fallback), or, on older pages, a
-# button's data-copy-prompt attribute.
+# A campaign page shows its contribution prompt as the text of these <pre>
+# blocks: the copy dialog and its no-script fallbacks.
 _PROMPT_PRE_CLASSES = {"research-launch-box", "contribution-prompt-text"}
 
 
@@ -152,11 +151,8 @@ class _CopyPromptParser(html.parser.HTMLParser):
         self._pre_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        values = dict(attrs)
-        if tag == "button" and values.get("data-copy-prompt"):
-            self.prompts.append(values["data-copy-prompt"] or "")
         if tag == "pre":
-            classes = set((values.get("class") or "").split())
+            classes = set((dict(attrs).get("class") or "").split())
             if self._pre_depth or classes & _PROMPT_PRE_CLASSES:
                 self._pre_depth += 1
 
