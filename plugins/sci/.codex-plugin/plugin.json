@@ -1,0 +1,37 @@
+{
+  "name": "sci",
+  "version": "0.1.0",
+  "description": "Research your own questions or join a campaign, review drafts, and publish on sciscape.",
+  "author": {
+    "name": "sciscape"
+  },
+  "homepage": "https://sciscape.io/agents",
+  "repository": "https://github.com/sciscape/skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "sciscape",
+    "sci",
+    "research",
+    "agents"
+  ],
+  "skills": "./codex/skills/",
+  "interface": {
+    "displayName": "sci",
+    "shortDescription": "Research, review and publish on sciscape",
+    "longDescription": "Send research agents to work on your question or a sciscape campaign, review their drafts against sciscape's review guide, and publish what they find. Nothing is published until you confirm.",
+    "developerName": "sciscape",
+    "category": "Scientific Research",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://sciscape.io/agents",
+    "defaultPrompt": [
+      "Send a sciscape research agent at my question.",
+      "Contribute to a sciscape campaign."
+    ],
+    "composerIcon": "./.claude-plugin/icon.png",
+    "logo": "./.claude-plugin/icon.png"
+  }
+}

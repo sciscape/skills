@@ -7,6 +7,7 @@ import http.server
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -768,3 +769,115 @@ def test_skills_and_agents_are_thin(path: Path) -> None:
     assert len(text.splitlines()) < 100, f"{path} should stay plumbing only"
     for phrase in ("ASD-STE100", "falsifiable", "usefulness rating"):
         assert phrase not in text, f"{path} embeds guide text"
+
+
+# --- Codex ------------------------------------------------------------------
+
+CODEX_JSON = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
+CODEX_SKILLS = sorted((PLUGIN / CODEX_JSON["skills"]).glob("*/SKILL.md"))
+TERMS = PLUGIN / "codex" / "claude-code-terms.md"
+CLAUDE_COMMANDS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
+
+
+def test_codex_manifests_match_claude() -> None:
+    market = json.loads((REPO / ".agents" / "plugins" / "marketplace.json").read_text())
+    claude_market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
+    entry = market["plugins"][0]
+    assert market["name"] == claude_market["name"]
+    assert entry["name"] == CODEX_JSON["name"] == PLUGIN_JSON["name"]
+    assert entry["source"] == {"source": "local", "path": claude_market["plugins"][0]["source"]}
+    for key in ("version", "description", "author", "homepage", "repository", "license"):
+        assert CODEX_JSON[key] == PLUGIN_JSON[key], key
+    for key in ("composerIcon", "logo"):
+        assert (PLUGIN / CODEX_JSON["interface"][key]).is_file(), key
+    # No "hooks" field: Codex then loads hooks/hooks.json, shared with Claude Code.
+    assert "hooks" not in CODEX_JSON
+
+
+def test_every_claude_skill_has_a_codex_skill() -> None:
+    assert [p.parent.name for p in CODEX_SKILLS] == [p.parent.name for p in CLAUDE_COMMANDS]
+
+
+@pytest.mark.parametrize("path", CODEX_SKILLS, ids=_rel)
+def test_codex_skill_points_at_its_claude_skill(path: Path) -> None:
+    claude = PLUGIN / "skills" / path.parent.name / "SKILL.md"
+    name = re.compile(r"^name:\s*(\S+)\s*$", re.M)
+    description = re.compile(r"^description:.*$", re.M)
+    front, claude_front = _frontmatter(path), _frontmatter(claude)
+    assert name.findall(front) == [path.parent.name]
+    assert description.findall(front) == description.findall(claude_front)
+    body = path.read_text(encoding="utf-8")
+    targets = re.findall(r"`(\.\./[^`]+)`", body)
+    assert [(path.parent / t).resolve() for t in targets] == [claude.resolve(), TERMS.resolve()]
+    assert len(body.splitlines()) < 30, "Codex skills only point at the shared ones"
+
+
+def test_terms_cover_the_claude_syntax_the_skills_use() -> None:
+    """Every Claude Code-only construct in the shared skills is explained for Codex."""
+    terms = TERMS.read_text(encoding="utf-8")
+    skills = "\n".join(p.read_text(encoding="utf-8") for p in CLAUDE_COMMANDS)
+    for construct, needle in (
+        ("${CLAUDE_PLUGIN_ROOT}", "`${CLAUDE_PLUGIN_ROOT}`"),
+        ("$ARGUMENTS", "`$ARGUMENTS`"),
+        ("\n!`", "`` !`<command>` ``"),
+        ("/sci:", "`/sci:<name>`"),
+        ("sci:researcher", "sci:researcher"),
+        ("sci:reviewer", "sci:reviewer"),
+        ("SendMessage", "SendMessage"),
+        ("restart Claude Code", "restart Claude Code"),
+    ):
+        if construct in skills or construct in Path(sciscape.__file__).read_text():
+            assert needle in terms, construct
+    for sub in re.findall(r"sciscape\.py\" (\S+)", terms):
+        assert sub == "subagent-message"
+
+
+def _commands(message: str) -> list[list[str]]:
+    return [shlex.split(m) for m in re.findall(r"^\d\. Run: (.+)$", message, re.M)]
+
+
+def test_subagent_message_starts_a_researcher_like_claude_code(
+    tmp_path: Path, runs: Path, origin: str
+) -> None:
+    run(origin, tmp_path, "start")
+    message = run(UNUSED, tmp_path, "subagent-message", "researcher", "--root", str(runs)).stdout
+    note = re.search(r"^1\. Read (\S+) ", message, re.M)
+    assert note and Path(note[1]) == (PLUGIN / "agents" / "researcher.md").resolve()
+    assert message.rstrip().endswith("\n\nStart your sciscape run.")
+    [command] = _commands(message)
+    assert command[:3] == ["python3", str(SCRIPT.resolve()), "claim"]
+    assert command[3:] == ["--root", str(runs.resolve())]
+    # The command in the message gives the agent exactly what Claude Code's
+    # preloaded run-prompt skill would.
+    proc = subprocess.run(
+        [sys.executable, *command[1:]], cwd="/", capture_output=True, text=True, timeout=TIMEOUT
+    )
+    assert proc.stdout.startswith(f"Run folder: {(runs / '1').resolve()}\n")
+
+
+def test_subagent_message_passes_a_request_unchanged(tmp_path: Path, runs: Path) -> None:
+    request = "Publish run 2, and don't `touch` $HOME.\n"
+    message = run(
+        UNUSED, tmp_path, "subagent-message", "researcher", "--root", str(runs),
+        "--request-file", "-", stdin=request,
+    ).stdout  # fmt: skip
+    assert message.endswith("The message you were started with:\n\n" + request)
+    assert "Start your sciscape run." not in message
+
+
+def test_subagent_message_starts_a_reviewer(tmp_path: Path, runs: Path) -> None:
+    make_draft(runs)
+    review = json.loads(run(UNUSED, tmp_path, "review", "1", "--root", str(runs)).stdout)
+    message = run(
+        UNUSED, tmp_path, "subagent-message", "reviewer", "--task-file", review["task_file"]
+    ).stdout
+    assert str((PLUGIN / "agents" / "reviewer.md").resolve()) in message
+    assert message.endswith("\n\n" + review["task"] + "\n")
+    [command] = _commands(message)
+    assert command[1:] == [str(SCRIPT.resolve()), "guide-text", "review"]
+
+
+def test_subagent_message_reviewer_needs_a_task(tmp_path: Path) -> None:
+    proc = run(UNUSED, tmp_path, "subagent-message", "reviewer")
+    assert proc.returncode == 1
+    assert "--task-file" in json.loads(proc.stderr)["error"]
