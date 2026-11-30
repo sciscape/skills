@@ -95,5 +95,5 @@ project folder above, so runs are found wherever the shell has moved.
    Start the new agent right after reopening, before reopening anything else.
 
 If an agent reports that a command was denied, tell the user which command it
-was. Background agents cannot ask for permission; the plugin README explains which
-commands to allow.
+was. The plugin approves routine research calls itself (hooks/allow_research.py);
+everything else asks the user.

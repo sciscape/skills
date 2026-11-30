@@ -9,6 +9,15 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/protect_key.py\""
           }
         ]
+      },
+      {
+        "matcher": "WebSearch|WebFetch|Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/allow_research.py\""
+          }
+        ]
       }
     ]
   }

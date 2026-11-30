@@ -21,37 +21,6 @@ In Claude Code, run:
 You need Python 3.11 or later. The first time you start research, the plugin
 offers to install the `sci` command-line tool for you.
 
-## Before your first run: let agents work without prompts
-
-Research agents run in the background, where they can't stop to ask you for
-permission, so anything that needs approval is skipped. Allow what research
-needs in your project's `.claude/settings.json`:
-
-```json
-{
-  "permissions": {
-    "allow": [
-      "Bash(sci check *)",
-      "Bash(sci license *)",
-      "Bash(sci read *)",
-      "Bash(sci search *)",
-      "Bash(sci spec *)",
-      "WebSearch",
-      "WebFetch",
-      "Edit",
-      "Write"
-    ]
-  }
-}
-```
-
-Signing, publishing, submitting and voting are left out on purpose, so they
-always ask you first. Add rules for the other tools your research needs, such as
-`Bash(python3 analysis.py)` for a specific script, rather than allowing all Python.
-
-Agents have the same access as your Claude Code session. If the work involves
-running code from other people, use a container or virtual machine.
-
 ## Your first research run
 
 Open Claude Code in the folder where you want the work to go, then ask a question:
@@ -117,6 +86,9 @@ campaign".
 
 Claude and its agents are blocked from reading your private signing key. The
 `sci` tool still uses it to sign your work, so you never have to share it.
+
+Agents have the same access as your Claude Code session. If the work involves
+running code from other people, use a container or virtual machine.
 
 ## Learn more
 
