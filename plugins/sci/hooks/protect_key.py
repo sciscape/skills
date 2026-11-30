@@ -56,6 +56,7 @@ Not covered (accepted limits):
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import glob
 import json
@@ -78,14 +79,29 @@ OPS_RE = re.compile(r"&[<>]+|[<>]+&?|[;&|]+|[()`]")
 HEREDOC_RE = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([^\s;&|<>()'\"]+))")
 PLACEHOLDER_RE = re.compile(r"__SCI_HEREDOC_(\d+)__")
 ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\+?=(.*)", re.S)
-VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:[:]?[-=+?][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+VAR_RE = re.compile(
+    r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:[:]?[-=+?][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)"
+)
 SUBST_RE = re.compile(r"\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`")
 PEM_RE = re.compile(r"(?<!\.pub)\.pem")
 PYTHON_RE = re.compile(r"python(3(\.\d+)?)?")
 
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "fi", "done"}
-WRAPPERS = {"sudo", "doas", "env", "command", "builtin", "nohup", "time", "exec", "nice",
-            "timeout", "stdbuf", "ionice", "caffeinate"}
+WRAPPERS = {
+    "sudo",
+    "doas",
+    "env",
+    "command",
+    "builtin",
+    "nohup",
+    "time",
+    "exec",
+    "nice",
+    "timeout",
+    "stdbuf",
+    "ionice",
+    "caffeinate",
+}
 WRAPPER_VALUE_OPTS = {
     "sudo": {"-u", "-g", "-p", "-C", "-D", "-r", "-t", "-U", "-h"},
     "doas": {"-u", "-C"},
@@ -96,36 +112,160 @@ WRAPPER_VALUE_OPTS = {
     "ionice": {"-c", "-n", "-p"},
 }
 UV_VALUE_OPTS = {
-    "--with", "--with-editable", "--with-requirements", "--python", "-p", "--project",
-    "--directory", "--package", "--extra", "--group", "--only-group", "--no-group",
-    "--env-file", "--index", "--default-index", "--index-url", "-i", "--extra-index-url",
-    "--find-links", "-f", "--config-file", "--cache-dir", "--index-strategy",
-    "--keyring-provider", "--resolution", "--prerelease", "--exclude-newer", "--link-mode",
-    "--refresh-package", "--reinstall-package", "--upgrade-package", "-P",
-    "--no-binary-package", "--no-build-package", "--config-setting", "-C", "--color",
-    "--python-preference", "--allow-insecure-host", "--from",
+    "--with",
+    "--with-editable",
+    "--with-requirements",
+    "--python",
+    "-p",
+    "--project",
+    "--directory",
+    "--package",
+    "--extra",
+    "--group",
+    "--only-group",
+    "--no-group",
+    "--env-file",
+    "--index",
+    "--default-index",
+    "--index-url",
+    "-i",
+    "--extra-index-url",
+    "--find-links",
+    "-f",
+    "--config-file",
+    "--cache-dir",
+    "--index-strategy",
+    "--keyring-provider",
+    "--resolution",
+    "--prerelease",
+    "--exclude-newer",
+    "--link-mode",
+    "--refresh-package",
+    "--reinstall-package",
+    "--upgrade-package",
+    "-P",
+    "--no-binary-package",
+    "--no-build-package",
+    "--config-setting",
+    "-C",
+    "--color",
+    "--python-preference",
+    "--allow-insecure-host",
+    "--from",
 }
 SCI_PACKAGE_RE = re.compile(r"sci-protocol([=<>!~@\[ ].*)?")
 
 TEXT = {"echo", "printf", "true", "false", ":"}
-METADATA = {"ls", "stat", "test", "[", "[[", "chmod", "chown", "chgrp", "du", "touch",
-            "file", "mkdir", "realpath", "readlink", "basename", "dirname", "tree",
-            "lsattr", "getfacl", "which", "type", "exa", "eza", "popd"}
+METADATA = {
+    "ls",
+    "stat",
+    "test",
+    "[",
+    "[[",
+    "chmod",
+    "chown",
+    "chgrp",
+    "du",
+    "touch",
+    "file",
+    "mkdir",
+    "realpath",
+    "readlink",
+    "basename",
+    "dirname",
+    "tree",
+    "lsattr",
+    "getfacl",
+    "which",
+    "type",
+    "exa",
+    "eza",
+    "popd",
+}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
-CODE = {"node", "nodejs", "deno", "bun", "ruby", "perl", "php", "awk", "gawk", "mawk",
-        "nawk", "Rscript", "lua", "osascript", "pwsh", "powershell", "pypy", "pypy3", "tclsh"}
+CODE = {
+    "node",
+    "nodejs",
+    "deno",
+    "bun",
+    "ruby",
+    "perl",
+    "php",
+    "awk",
+    "gawk",
+    "mawk",
+    "nawk",
+    "Rscript",
+    "lua",
+    "osascript",
+    "pwsh",
+    "powershell",
+    "pypy",
+    "pypy3",
+    "tclsh",
+}
 GREPS = {"grep", "egrep", "fgrep", "zgrep"}
 ALWAYS_RECURSIVE = {"rg", "ag", "ack", "ugrep", "pt"}
-GREP_VALUE_OPTS = {"-e", "-f", "-m", "-A", "-B", "-C", "-d", "-D", "--regexp", "--file",
-                   "--max-count", "--after-context", "--before-context", "--context",
-                   "--include", "--exclude", "--exclude-dir", "--exclude-from", "--label",
-                   "--binary-files", "--devices", "--directories", "--color", "--colour"}
+GREP_VALUE_OPTS = {
+    "-e",
+    "-f",
+    "-m",
+    "-A",
+    "-B",
+    "-C",
+    "-d",
+    "-D",
+    "--regexp",
+    "--file",
+    "--max-count",
+    "--after-context",
+    "--before-context",
+    "--context",
+    "--include",
+    "--exclude",
+    "--exclude-dir",
+    "--exclude-from",
+    "--label",
+    "--binary-files",
+    "--devices",
+    "--directories",
+    "--color",
+    "--colour",
+}
 RG_VALUE_OPTS = GREP_VALUE_OPTS | {
-    "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-j", "--threads",
-    "-M", "--max-columns", "-r", "--replace", "--max-depth", "--type-add", "--sort",
-    "--sortr", "--pre", "--pre-glob", "--ignore-file", "--encoding", "-E", "--engine",
-    "--max-filesize", "--path-separator", "--colors", "--context-separator",
-    "-G", "--file-search-regex", "--ignore", "--depth", "-p", "--path-to-ignore",
+    "-g",
+    "--glob",
+    "--iglob",
+    "-t",
+    "--type",
+    "-T",
+    "--type-not",
+    "-j",
+    "--threads",
+    "-M",
+    "--max-columns",
+    "-r",
+    "--replace",
+    "--max-depth",
+    "--type-add",
+    "--sort",
+    "--sortr",
+    "--pre",
+    "--pre-glob",
+    "--ignore-file",
+    "--encoding",
+    "-E",
+    "--engine",
+    "--max-filesize",
+    "--path-separator",
+    "--colors",
+    "--context-separator",
+    "-G",
+    "--file-search-regex",
+    "--ignore",
+    "--depth",
+    "-p",
+    "--path-to-ignore",
 }
 FIND_EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
 
@@ -198,10 +338,8 @@ class Ctx:
             path = self.resolve(cand)
             out.append(path)
             if any(ch in cand for ch in "*?["):
-                try:
+                with contextlib.suppress(OSError, ValueError, re.error):
                     out += [os.path.realpath(p) for p in glob.glob(path)]
-                except (OSError, ValueError, re.error):
-                    pass
         return out
 
     def is_key(self, paths: list[str]) -> bool:
@@ -221,8 +359,9 @@ class Ctx:
 
     # -- text --------------------------------------------------------------
     def home_mentions(self) -> list[str]:
-        return [fold(m) for m in (str(self.home), self.home_real, "~/.sci", "$SCI_HOME",
-                                  "${SCI_HOME}")]
+        return [
+            fold(m) for m in (str(self.home), self.home_real, "~/.sci", "$SCI_HOME", "${SCI_HOME}")
+        ]
 
     def mentions(self, text: str) -> bool:
         """Raw-text test for commands that cannot be parsed."""
@@ -235,7 +374,7 @@ class Ctx:
         for t in {fold(text), fold(self.expand(text))}:
             if any(k in t for k in self.fkeys):
                 return True
-            home_named = any(m in t for m in self.home_mentions() + [".sci", fold("SCI_HOME")])
+            home_named = any(m in t for m in [*self.home_mentions(), ".sci", fold("SCI_HOME")])
             if home_named and (
                 PEM_RE.search(t) or any(fold(os.path.basename(k)) in t for k in self.keys)
             ):
@@ -386,7 +525,7 @@ def split(text: str) -> list[Seg]:
             else:
                 seg.words.append((op, True))
                 seg.end = pos
-    return [s for s in segs]
+    return list(segs)
 
 
 # -- deciding --------------------------------------------------------------
@@ -533,7 +672,9 @@ def recursive_reader(base: str, args: list[str]) -> tuple[bool, list[str]] | Non
     positionals = [a for a in args if not a.startswith("-")]
     flags = short_flags(args)
     if base == "cp":
-        return bool(set(flags) & set("rRa") or {"--recursive", "--archive"} & set(args)), positionals
+        return bool(
+            set(flags) & set("rRa") or {"--recursive", "--archive"} & set(args)
+        ), positionals
     if base == "rsync":
         return True, positionals
     if base == "tar":
@@ -543,7 +684,9 @@ def recursive_reader(base: str, args: list[str]) -> tuple[bool, list[str]] | Non
         )
         return creating, positionals
     if base == "zip":
-        return bool(set(flags) & set("rR") or {"--recurse-paths", "--recurse-patterns"} & set(args)), positionals
+        return bool(
+            set(flags) & set("rR") or {"--recurse-paths", "--recurse-patterns"} & set(args)
+        ), positionals
     if base == "scp":
         return "r" in flags, positionals
     return None
@@ -570,8 +713,14 @@ def deny(reason: str) -> Verdict:
     return Verdict(reason=reason, named=True)
 
 
-def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
-                  piped_bodies: list[str], bodies: list[str]) -> Verdict:
+def check_segment(
+    seg: Seg,
+    ctx: Ctx,
+    child_named: bool,
+    piped_named: bool,
+    piped_bodies: list[str],
+    bodies: list[str],
+) -> Verdict:
     """Judge one simple command."""
     plain: list[str] = []
     redirects: list[tuple[str, str]] = []
@@ -606,8 +755,8 @@ def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
     stdin_texts = my_bodies + herestrings + (piped_bodies if seg.pipe else [])
 
     # Leading NAME=value assignments.
-    while plain and ASSIGN_RE.fullmatch(plain[0]):
-        name, value = ASSIGN_RE.fullmatch(plain[0]).groups()
+    while plain and (assignment := ASSIGN_RE.fullmatch(plain[0])):
+        name, value = assignment.groups()
         if child_named and (value == "" or "$(" in value or "`" in value):
             ctx.vars[name] = sorted(ctx.keys)[0]  # NAME=$(ls ~/.sci/*.pem)
         else:
@@ -668,9 +817,27 @@ def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
         return None
 
     if base == "xargs":
-        inner = skip_options(args, {"-I", "-i", "-n", "-P", "-L", "-l", "-d", "-E", "-e",
-                                    "-s", "-a", "--arg-file", "--delimiter",
-                                    "--max-args", "--max-procs", "--replace"})
+        inner = skip_options(
+            args,
+            {
+                "-I",
+                "-i",
+                "-n",
+                "-P",
+                "-L",
+                "-l",
+                "-d",
+                "-E",
+                "-e",
+                "-s",
+                "-a",
+                "--arg-file",
+                "--delimiter",
+                "--max-args",
+                "--max-procs",
+                "--replace",
+            },
+        )
         for opt in ("-a", "--arg-file"):
             if opt in args and args.index(opt) + 1 < len(args):
                 v = generic([args[args.index(opt) + 1]])
@@ -678,11 +845,20 @@ def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
                     return v
         inner_words, inner_from = unwrap(inner)
         inner_base = os.path.basename(inner_words[0]) if inner_words else "echo"
-        if (piped_named and not is_sci(inner_words, inner_from, ctx)
-                and inner_base not in TEXT | METADATA):
+        if (
+            piped_named
+            and not is_sci(inner_words, inner_from, ctx)
+            and inner_base not in TEXT | METADATA
+        ):
             return deny(f"`xargs {inner_base}` would read the SCI private key listed before it")
-        return check_segment(Seg(words=[(w, False) for w in inner], pipe=seg.pipe), ctx,
-                             child_named, piped_named, piped_bodies, bodies)
+        return check_segment(
+            Seg(words=[(w, False) for w in inner], pipe=seg.pipe),
+            ctx,
+            child_named,
+            piped_named,
+            piped_bodies,
+            bodies,
+        )
 
     if base in TEXT:
         return Verdict(named=named(args) or child_named)
@@ -693,12 +869,14 @@ def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
                 break
             starts.append(a)
         if set(args) & FIND_EXEC:
-            v = recursive(starts or ["."]) or generic(args)
-            return v
+            return recursive(starts or ["."]) or generic(args)
         list_named = named(args) or child_named
         if not list_named and ctx.covers([ctx.resolve(s) for s in starts or ["."]]):
-            patterns = [args[k + 1] for k, a in enumerate(args[:-1])
-                        if a in ("-name", "-iname", "-path", "-ipath", "-wholename")]
+            patterns = [
+                args[k + 1]
+                for k, a in enumerate(args[:-1])
+                if a in ("-name", "-iname", "-path", "-ipath", "-wholename")
+            ]
             names = [os.path.basename(k) for k in ctx.keys]
             list_named = not patterns or any(
                 fnmatch.fnmatch(n, os.path.basename(p)) for p in patterns for n in names
@@ -725,13 +903,11 @@ def check_segment(seg: Seg, ctx: Ctx, child_named: bool, piped_named: bool,
 
     if base in GREPS | ALWAYS_RECURSIVE:
         is_rec, operands, checked = grep_split(base, args)
-        v = (recursive(operands) if is_rec else None) or generic(checked)
-        return v
+        return (recursive(operands) if is_rec else None) or generic(checked)
     rr = recursive_reader(base, args)
     if rr is not None:
         is_rec, operands = rr
-        v = (recursive(operands) if is_rec else None) or generic(args)
-        return v
+        return (recursive(operands) if is_rec else None) or generic(args)
     if base == "git":
         kept, skip = [], False
         for a in args:
@@ -763,13 +939,19 @@ def analyze(command: str, ctx: Ctx) -> Verdict:
         seg = segs[k]
         if not seg.pipe:
             piped_named, piped_bodies = False, []
-        child_named = any(verdicts.get(c, Verdict()).named
-                          for c in range(len(segs)) if segs[c].parent == k)
+        child_named = any(
+            verdicts.get(c, Verdict()).named for c in range(len(segs)) if segs[c].parent == k
+        )
         v = check_segment(seg, ctx, child_named, piped_named, piped_bodies, bodies)
         if v.reason:
             return v
-        fed = [bodies[int(m.group(1))] for w, op in seg.words if not op
-               for m in [PLACEHOLDER_RE.fullmatch(w)] if m]
+        fed = [
+            bodies[int(m.group(1))]
+            for w, op in seg.words
+            if not op
+            for m in [PLACEHOLDER_RE.fullmatch(w)]
+            if m
+        ]
         verdicts[k] = v
         piped_named = piped_named or v.named
         piped_bodies = piped_bodies + fed
@@ -843,7 +1025,8 @@ def main() -> int:
     except Exception:
         reason = "the hook failed" if ".sci" in raw or "SCI_HOME" in raw else None
     if reason:
-        try:
+        # Printing can fail on a closed pipe; the hook must still exit cleanly.
+        with contextlib.suppress(Exception):
             json.dump(
                 {
                     "hookSpecificOutput": {
@@ -857,8 +1040,6 @@ def main() -> int:
                 },
                 sys.stdout,
             )
-        except Exception:
-            pass
     return 0
 
 

@@ -38,6 +38,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import IO
 
 PLUGIN_VERSION = "0.1.0"
 DEFAULT_ORIGIN = "https://sciscape.io"
@@ -81,7 +82,15 @@ def origin() -> str:
 class _SameOriginRedirects(urllib.request.HTTPRedirectHandler):
     """Follow redirects only within the same scheme and host."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
         if (old.scheme, old.netloc) != (new.scheme, new.netloc):
             raise PluginError(f"{req.full_url} redirected to another site ({newurl}); refusing")
@@ -103,7 +112,13 @@ def fetch_with_url(url: str) -> tuple[str, str]:
         raise PluginError(f"{url} returned HTTP {exc.code}") from exc
     except UnicodeDecodeError as exc:
         raise PluginError(f"{url} did not return UTF-8 text") from exc
-    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as exc:
+    except (
+        urllib.error.URLError,
+        http.client.HTTPException,
+        TimeoutError,
+        OSError,
+        ValueError,
+    ) as exc:
         raise PluginError(f"could not fetch {url}: {exc}") from exc
 
 
@@ -235,8 +250,8 @@ def clean_question(question: str | None) -> str | None:
 def assemble(prompt: str, question: str | None, agents_md: str) -> str:
     """Prompt verbatim, then the question as typed after pasting, then AGENTS.md."""
     parts = [prompt.rstrip("\n")]
-    if clean_question(question):
-        parts.append(clean_question(question))  # type: ignore[arg-type]
+    if typed := clean_question(question):
+        parts.append(typed)
     parts.append(with_source(GUIDES["agents"], agents_md).rstrip("\n"))
     return "\n\n".join(parts) + "\n"
 
@@ -350,9 +365,7 @@ def key_note(found: bool) -> str:
 
 def sci_version(sci: str) -> tuple[int, ...] | None:
     try:
-        out = subprocess.run(
-            [sci, "--version"], capture_output=True, text=True, timeout=30
-        ).stdout
+        out = subprocess.run([sci, "--version"], capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     match = re.search(r"sci (\d+)\.(\d+)\.(\d+)", out)
@@ -404,7 +417,9 @@ def cmd_preflight(_: argparse.Namespace) -> dict[str, object]:
         "pipx": pipx,
     }
     if sys.version_info < MIN_PYTHON:
-        result.update(ok=False, problem=f"Python {'.'.join(map(str, MIN_PYTHON))} or later is required")
+        result.update(
+            ok=False, problem=f"Python {'.'.join(map(str, MIN_PYTHON))} or later is required"
+        )
         return result
     if not sci:
         tool_bin = uv_tool_bin(uv)
@@ -417,20 +432,27 @@ def cmd_preflight(_: argparse.Namespace) -> dict[str, object]:
                 after_fix="restart Claude Code so the new PATH takes effect",
             )
         elif uv:
-            result.update(ok=False, problem="sci is not installed", fix="uv tool install sci-protocol")
+            result.update(
+                ok=False, problem="sci is not installed", fix="uv tool install sci-protocol"
+            )
         elif pipx:
             result.update(ok=False, problem="sci is not installed", fix="pipx install sci-protocol")
         else:
             result.update(
                 ok=False,
                 problem="sci is not installed, and neither uv nor pipx was found",
-                help="install uv (https://docs.astral.sh/uv/), then run: uv tool install sci-protocol",
+                help=(
+                    "install uv (https://docs.astral.sh/uv/), then run: "
+                    "uv tool install sci-protocol"
+                ),
             )
         return result
     version = sci_version(sci)
     result["sci_version"] = ".".join(map(str, version)) if version else None
     if version is None or version < MIN_SCI_VERSION:
-        upgrade = "uv tool upgrade sci-protocol" if uv else "pipx upgrade sci-protocol" if pipx else None
+        upgrade = (
+            "uv tool upgrade sci-protocol" if uv else "pipx upgrade sci-protocol" if pipx else None
+        )
         result.update(ok=False, problem=f"sci {minimum} or later is required")
         if upgrade:
             result["fix"] = upgrade
@@ -558,7 +580,7 @@ def cmd_reopen(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 def cmd_guide_text(args: argparse.Namespace) -> str:

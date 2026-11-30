@@ -12,9 +12,10 @@ import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = ROOT / "tests" / "fixtures"
-sys.path.insert(0, str(ROOT / "scripts"))
+REPO = Path(__file__).resolve().parents[1]
+PLUGIN = REPO / "plugins" / "sci"
+FIXTURES = REPO / "tests" / "fixtures"
+sys.path.insert(0, str(PLUGIN / "scripts"))
 import sciscape  # noqa: E402
 
 LIVE = os.environ.get("SCISCAPE_LIVE") == "1"
@@ -36,7 +37,7 @@ class Live(unittest.TestCase):
     def test_campaign_prompt(self) -> None:
         page = sciscape.fetch(sciscape.origin() + "/campaigns")
         match = re.search(r'href="/p/([0-9a-f]{64})"', page)
-        self.assertIsNotNone(match, "no campaign link on /campaigns")
+        assert match is not None, "no campaign link on /campaigns"
         prompt, digest = sciscape.campaign_prompt(match.group(1)[:12])
         self.assertEqual(digest, match.group(1))
         self.assertIn("Help me contribute one result to this campaign.", prompt)
@@ -46,7 +47,9 @@ class Live(unittest.TestCase):
         links = re.findall(r"\]\((?:https://sciscape\.io)?(/md/[^)#\s]+\.md)", self.agents_md, re.I)
         known = set(sciscape.GUIDES.values())
         self.assertTrue(links, "found no guide links in /AGENTS.md")
-        self.assertLessEqual(set(links), known, f"guides the plugin does not know: {set(links) - known}")
+        self.assertLessEqual(
+            set(links), known, f"guides the plugin does not know: {set(links) - known}"
+        )
         for path in sorted(known):
             self.assertTrue(sciscape.fetch(sciscape.origin() + path).strip(), path)
 

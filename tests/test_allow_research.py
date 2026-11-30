@@ -12,10 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HOOK = Path(__file__).resolve().parent.parent / "hooks" / "allow_research.py"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "sci"
+HOOK = PLUGIN / "hooks" / "allow_research.py"
 spec = importlib.util.spec_from_file_location("allow_research", HOOK)
+assert spec is not None and spec.loader is not None
 hook = importlib.util.module_from_spec(spec)
-assert spec.loader
 spec.loader.exec_module(hook)
 
 
@@ -57,8 +58,13 @@ class AllowResearch(unittest.TestCase):
         for path in ok:
             for tool in ("Write", "Edit", "MultiEdit"):
                 self.assertTrue(self.allows(self.event(tool, file_path=str(path))), (tool, path))
-        self.assertTrue(self.allows(self.event(
-            "NotebookEdit", notebook_path=str(self.root / "sci-runs" / "1" / "a.ipynb"))))
+        self.assertTrue(
+            self.allows(
+                self.event(
+                    "NotebookEdit", notebook_path=str(self.root / "sci-runs" / "1" / "a.ipynb")
+                )
+            )
+        )
         bad = [
             self.root / "README.md",
             self.root / "sci-runs",  # the folder itself
@@ -76,8 +82,12 @@ class AllowResearch(unittest.TestCase):
     def test_reviewer_writes_only_inside_reviews(self) -> None:
         report = self.root / "sci-reviews" / "1-1" / "report.md"
         draft = self.root / "sci-runs" / "1" / "draft" / "README.md"
-        self.assertTrue(self.allows(self.event("Write", agent="sci:reviewer", file_path=str(report))))
-        self.assertFalse(self.allows(self.event("Edit", agent="sci:reviewer", file_path=str(draft))))
+        self.assertTrue(
+            self.allows(self.event("Write", agent="sci:reviewer", file_path=str(report)))
+        )
+        self.assertFalse(
+            self.allows(self.event("Edit", agent="sci:reviewer", file_path=str(draft)))
+        )
 
     def test_symlink_out_of_runs_is_not_approved(self) -> None:
         outside = self.root / "outside"
@@ -104,7 +114,9 @@ class AllowResearch(unittest.TestCase):
         ):
             expected = not command.startswith("sci sign")
             self.assertEqual(self.allows(self.event("Bash", command=command)), expected, command)
-        self.assertTrue(self.allows(self.event("Bash", agent="sci:reviewer", command="sci verify x.zip")))
+        self.assertTrue(
+            self.allows(self.event("Bash", agent="sci:reviewer", command="sci verify x.zip"))
+        )
 
     def test_everything_else_in_bash_is_left_alone(self) -> None:
         for command in (
@@ -144,7 +156,9 @@ class AllowResearch(unittest.TestCase):
 
     def test_other_tools_are_left_alone(self) -> None:
         for tool in ("Read", "Grep", "Glob", "Agent", "mcp__x__y"):
-            self.assertFalse(self.allows(self.event(tool, file_path=str(self.root / "sci-runs" / "1" / "a"))))
+            self.assertFalse(
+                self.allows(self.event(tool, file_path=str(self.root / "sci-runs" / "1" / "a")))
+            )
 
     def test_bad_input_is_left_alone(self) -> None:
         for event in (None, [], "x", {}, {"agent_type": "sci:researcher"}):
@@ -153,15 +167,25 @@ class AllowResearch(unittest.TestCase):
     def test_hook_output_format(self) -> None:
         def run(event: object) -> str:
             return subprocess.run(
-                [sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True,
-                text=True, timeout=30, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.root)},
+                [sys.executable, str(HOOK)],
+                input=json.dumps(event),
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.root)},
             ).stdout
+
         out = json.loads(run(self.event("WebSearch", query="x")))
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
         self.assertEqual(run(self.event("Bash", command="sci sign draft")), "")  # no answer
-        proc = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True,
-                              text=True, timeout=30)
+        proc = subprocess.run(
+            [sys.executable, str(HOOK)],
+            input="not json",
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         self.assertEqual((proc.returncode, proc.stdout), (0, ""))
 
     def test_log_records_agent_names(self) -> None:

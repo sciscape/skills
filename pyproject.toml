@@ -1,0 +1,16 @@
+# Tool settings for development only. The plugin itself is plugins/sci/ and
+# uses the Python standard library alone.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# Matches the sci repository.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET"]
+ignore = ["RET505"]
+
+[tool.pyrefly]
+project-includes = ["plugins/sci/hooks", "plugins/sci/scripts", "tests"]
+python-version = "3.11"
+search-path = ["plugins/sci/scripts", "plugins/sci/hooks"]

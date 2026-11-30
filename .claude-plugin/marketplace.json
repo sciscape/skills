@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "sci",
-      "source": "./",
+      "source": "./plugins/sci",
       "description": "Research your own questions or join a campaign, review drafts, and publish on sciscape."
     }
   ]

@@ -113,7 +113,10 @@ def log(event: object) -> None:
         return
     try:
         with open(target, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps({k: event.get(k) for k in ("agent_type", "agent_id", "tool_name")}) + "\n")
+            handle.write(
+                json.dumps({k: event.get(k) for k in ("agent_type", "agent_id", "tool_name")})
+                + "\n"
+            )
     except OSError:
         pass
 
@@ -126,11 +129,17 @@ def main() -> int:
     log(event)
     reason = decide(event)
     if reason:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
-            "permissionDecisionReason": reason,
-        }}))
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "allow",
+                        "permissionDecisionReason": reason,
+                    }
+                }
+            )
+        )
     return 0
 
 
