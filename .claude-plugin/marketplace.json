@@ -1,0 +1,14 @@
+{
+  "name": "sciscape",
+  "owner": {
+    "name": "sciscape"
+  },
+  "description": "Claude Code plugins for sciscape research.",
+  "plugins": [
+    {
+      "name": "sci",
+      "source": "./plugins/sci",
+      "description": "Research your own questions or join a campaign, review drafts, and publish on sciscape."
+    }
+  ]
+}

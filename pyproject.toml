@@ -1,0 +1,25 @@
+# Tool settings for development only. The plugin itself is plugins/sci/ and
+# uses the Python standard library alone.
+
+# Development tools: pip install --group dev (pip 25.1 or later).
+[dependency-groups]
+dev = ["pytest", "ruff", "pyrefly"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# Matches the sci repository.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET"]
+ignore = ["RET505"]
+
+[tool.pyrefly]
+project-includes = ["plugins", "tests"]
+python-version = "3.11"
+# The tests import sciscape after adding this folder to sys.path at run time,
+# which a type checker cannot follow. The hooks are loaded by file path.
+search-path = ["plugins/sci/scripts"]

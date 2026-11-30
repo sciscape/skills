@@ -1,0 +1,24 @@
+version: 2
+updates:
+  # Keeps the pinned action hashes current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Keeps the Claude Code CLI that validates the plugin current. Only
+  # releases at least two weeks old are proposed.
+  - package-ecosystem: npm
+    directory: /.github/claude-code
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      claude-code:
+        patterns: ["*"]

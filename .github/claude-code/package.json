@@ -1,0 +1,8 @@
+{
+  "name": "sci-plugin-ci-tools",
+  "private": true,
+  "description": "Pins the Claude Code CLI that CI uses to validate the plugin. Dependabot keeps it current.",
+  "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.325"
+  }
+}

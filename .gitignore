@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+sci-runs/
+node_modules/
+.ruff_cache/
+.pyrefly_cache/
+.pytest_cache/
