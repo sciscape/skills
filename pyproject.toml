@@ -1,6 +1,10 @@
 # Tool settings for development only. The plugin itself is plugins/sci/ and
 # uses the Python standard library alone.
 
+# Development tools: pip install --group dev (pip 25.1 or later).
+[dependency-groups]
+dev = ["ruff", "pyrefly"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
