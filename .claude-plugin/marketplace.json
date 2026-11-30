@@ -8,7 +8,7 @@
     {
       "name": "sci",
       "source": "./",
-      "description": "Send out sciscape research agents in one command. Each agent gets the exact researcher prompt and guides from sciscape.io."
+      "description": "Research your own questions or join a campaign, review drafts, and publish on sciscape."
     }
   ]
 }
