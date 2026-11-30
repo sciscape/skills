@@ -3,7 +3,10 @@
 
 # Development tools: pip install --group dev (pip 25.1 or later).
 [dependency-groups]
-dev = ["ruff", "pyrefly"]
+dev = ["pytest", "ruff", "pyrefly"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
