@@ -15,10 +15,11 @@ name: Live site
 # SCISCAPE_BOT_CLIENT_ID variable and its private key as the
 # SCISCAPE_BOT_PRIVATE_KEY secret.
 #
-# Any other failure, or a failed refresh, opens an issue labelled live-site, or
-# comments on the open one. The next passing run closes it, and closes a
-# refresh pull request that is no longer needed. Set the LIVE_ALERT_ASSIGNEES
-# variable (comma-separated logins) to assign new issues and pull requests.
+# Any other failure, or a failed refresh, opens an issue titled "Live site
+# check failing" and labelled live-site, or comments on the open one. The next
+# passing run on main closes it, and closes a refresh pull request that is no
+# longer needed. Set the LIVE_ALERT_ASSIGNEES variable (comma-separated logins)
+# to assign new issues and pull requests.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -39,9 +40,14 @@ concurrency:
   group: live
   cancel-in-progress: false
 
+env:
+  ALERT_TITLE: Live site check failing
+
 jobs:
   live:
     runs-on: ubuntu-latest
+    # A job that reaches this limit is cancelled, not failed, and then nothing
+    # alerts. The step limits below fail the job first when the site hangs.
     timeout-minutes: 15
     env:
       SCISCAPE_SHA: ${{ github.event.client_payload.sha || inputs.sha }}
@@ -62,8 +68,10 @@ jobs:
       # location can still serve the previous Worker for a short while.
       - name: Wait for sciscape.io to serve the deployed commit
         if: env.SCISCAPE_SHA != ''
-        run: python .github/scripts/live.py wait "$SCISCAPE_SHA"
+        timeout-minutes: 7
+        run: python scripts/live.py wait "$SCISCAPE_SHA"
       - id: tests
+        timeout-minutes: 5
         run: python -m pytest tests/test_live.py -v --junitxml=live-results.xml
         env:
           SCISCAPE_LIVE: "1"
@@ -71,8 +79,9 @@ jobs:
         id: results
         if: failure() && steps.tests.outcome == 'failure'
         run: |
-          failed=$(python .github/scripts/live.py failed live-results.xml | paste -sd ' ' -)
-          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          failed=$(python scripts/live.py failed live-results.xml)
+          delimiter="failed-$(openssl rand -hex 16)"
+          printf 'failed<<%s\n%s\n%s\n' "$delimiter" "$failed" "$delimiter" >> "$GITHUB_OUTPUT"
 
   refresh-fixtures:
     needs: live
@@ -115,7 +124,7 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install --group dev
       - name: Refresh the fixtures from sciscape.io
-        run: python .github/scripts/live.py refresh-fixtures
+        run: python scripts/live.py refresh-fixtures
       # The pull request's own checks run too; this result goes in its description.
       - name: Run the offline tests
         id: tests
@@ -132,6 +141,7 @@ jobs:
             echo "::error::No fixture differs from sciscape.io any more, but the comparison failed. See the live job."
             exit 1
           fi
+          SCISCAPE_SHA=$(tr -d '[:space:]' <<< "$SCISCAPE_SHA" | tr '[:upper:]' '[:lower:]')
           [[ "$SCISCAPE_SHA" =~ ^[0-9a-f]{40}$ ]] || SCISCAPE_SHA=
           user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
           email="${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
@@ -171,8 +181,18 @@ jobs:
             gh pr edit "$url" --body-file body.md
             gh pr comment "$url" --body "Updated from $RUN_URL."
           else
-            gh pr create --base "$BASE" --head "$BRANCH" --title "test: refresh the fixtures from sciscape.io" \
-              --body-file body.md ${ASSIGNEES:+--assignee "$ASSIGNEES"}
+            url=$(gh pr create --base "$BASE" --head "$BRANCH" --title "test: refresh the fixtures from sciscape.io" \
+              --body-file body.md)
+            echo "$url"
+            # As for the alert issue: a login GitHub cannot assign must not
+            # stop the pull request.
+            IFS=',' read -ra logins <<< "$ASSIGNEES"
+            for login in "${logins[@]}"; do
+              login=$(tr -d '[:space:]' <<< "$login")
+              [ -n "$login" ] || continue
+              gh pr edit "$url" --add-assignee "$login" ||
+                echo "::warning::Could not assign the refresh pull request to $login."
+            done
           fi
 
   alert:
@@ -197,6 +217,7 @@ jobs:
     steps:
       - name: Open or update the alert issue
         run: |
+          SCISCAPE_SHA=$(tr -d '[:space:]' <<< "$SCISCAPE_SHA" | tr '[:upper:]' '[:lower:]')
           [[ "$SCISCAPE_SHA" =~ ^[0-9a-f]{40}$ ]] || SCISCAPE_SHA=
           {
             echo "The [Live site check]($RUN_URL) failed."
@@ -209,28 +230,44 @@ jobs:
             echo
             echo "Failed tests:"
             if [ -n "$FAILED" ]; then
-              for test in $FAILED; do echo "- \`$test\`"; done
+              while IFS= read -r test; do
+                [ -z "$test" ] || echo "- \`$test\`"
+              done <<< "$FAILED"
             else
               echo "- None reported; the tests may not have run. See the run log."
             fi
             echo
             if [ "$REFRESH" = failure ]; then
-              echo "Only the fixtures differ from sciscape.io, but opening the refresh pull request failed; see the run. To refresh by hand, run \`python .github/scripts/live.py refresh-fixtures\`."
+              echo "Only the fixtures differ from sciscape.io, but opening the refresh pull request failed; see the run. To refresh by hand, run \`python scripts/live.py refresh-fixtures\`."
             else
               echo "The plugin may be broken for users."
             fi
           } > body.md
           gh label create live-site --color B60205 --description "The Live site check is failing" --force
-          number=$(gh issue list --label live-site --state open --json number --jq '.[0].number // empty')
+          # Match the title too: the label alone could be on someone's own issue.
+          number=$(gh issue list --label live-site --state open --limit 100 --json number,title \
+            --jq 'map(select(.title == env.ALERT_TITLE)) | .[0].number // empty')
           if [ -n "$number" ]; then
             gh issue comment "$number" --body-file body.md
           else
-            gh issue create --title "Live site check failing" --label live-site --body-file body.md \
-              ${ASSIGNEES:+--assignee "$ASSIGNEES"}
+            url=$(gh issue create --title "$ALERT_TITLE" --label live-site --body-file body.md)
+            echo "$url"
+            # One login at a time, after the issue exists: a login GitHub
+            # cannot assign must not stop the alert.
+            IFS=',' read -ra logins <<< "$ASSIGNEES"
+            for login in "${logins[@]}"; do
+              login=$(tr -d '[:space:]' <<< "$login")
+              [ -n "$login" ] || continue
+              gh issue edit "$url" --add-assignee "$login" ||
+                echo "::warning::Could not assign the alert issue to $login."
+            done
           fi
 
+  # Only main closes the alert: a manual run on another branch can pass while
+  # main still fails.
   resolve:
     needs: live
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -244,12 +281,14 @@ jobs:
     steps:
       - name: Close the alert issue
         run: |
-          for number in $(gh issue list --label live-site --state open --json number --jq '.[].number'); do
+          # Assigned first so that a failed list stops the step.
+          numbers=$(gh issue list --label live-site --state open --limit 100 --json number,title \
+            --jq '.[] | select(.title == env.ALERT_TITLE) | .number')
+          for number in $numbers; do
             gh issue close "$number" --comment "The [Live site check]($RUN_URL) passes again."
           done
-      # The fixtures on the default branch match the site again.
+      # The fixtures on main match the site again.
       - name: Close the fixture refresh pull request
-        if: github.ref_name == github.event.repository.default_branch
         run: |
           url=$(gh pr list --head live/refresh-fixtures --state open --json url --jq '.[0].url // empty')
           if [ -n "$url" ]; then
