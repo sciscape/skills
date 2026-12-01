@@ -86,16 +86,17 @@ jobs:
   refresh-fixtures:
     needs: live
     # Every check of how the plugin reads the site passed; only the fixtures
-    # differ from it.
+    # differ from it. Only main opens the pull request, as only main closes it:
+    # scheduled and deploy runs are always on main.
     if: >-
       failure() &&
       needs.live.outputs.failed == 'test_fixtures_match_the_live_site' &&
-      github.ref_name == github.event.repository.default_branch
+      github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       BRANCH: live/refresh-fixtures
-      BASE: ${{ github.event.repository.default_branch }}
+      BASE: main
       SCISCAPE_SHA: ${{ github.event.client_payload.sha || inputs.sha }}
       ASSIGNEES: ${{ vars.LIVE_ALERT_ASSIGNEES }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -112,10 +113,11 @@ jobs:
           private-key: ${{ secrets.SCISCAPE_BOT_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # The bot's token pushes the refresh branch below.
+      # The bot's token stays out of .git/config while the dependencies and
+      # tests run; only the last step uses it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
@@ -147,19 +149,31 @@ jobs:
           email="${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "$email"
-          url=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
-          # Never overwrite fixes a maintainer pushed to the open pull request.
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # A fork's branch can have the same name; it is not this pull request.
+          url=$(gh pr list --head "$BRANCH" --state open --json url,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].url // empty')
           if [ -n "$url" ]; then
-            authors=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$BRANCH" --jq '.commits[].commit.author.email')
-            if grep -qvxF "$email" <<< "$authors"; then
+            # Never overwrite fixes a maintainer pushed to the open pull
+            # request. A commit they amended or rebased keeps the bot as its
+            # author, so the committer counts too.
+            emails=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$BRANCH" \
+              --jq '.commits[].commit | .author.email, .committer.email')
+            if [ -n "$emails" ] && grep -qvxF "$email" <<< "$emails"; then
               gh pr comment "$url" --body "[This run]($RUN_URL) found the fixtures out of date again. The branch has commits from others, so it was left as is."
+              exit 0
+            fi
+            # A push would rerun the checks and dismiss reviews for nothing.
+            git fetch -q --depth 1 "$remote" "$BRANCH"
+            if git diff --quiet FETCH_HEAD -- tests/fixtures; then
+              echo "The pull request already has these fixtures: $url"
               exit 0
             fi
           fi
           git switch -C "$BRANCH"
           git add tests/fixtures
           git commit -q -m "test: refresh the fixtures from sciscape.io" -m "Copied by $RUN_URL"
-          git push --force origin "$BRANCH"
+          git push --force "$remote" "$BRANCH"
           {
             echo "sciscape.io changed its researcher prompt${SCISCAPE_SHA:+ in sciscape/sciscape@$SCISCAPE_SHA}. The plugin still reads it: in [this run]($RUN_URL) only \`test_fixtures_match_the_live_site\` failed."
             echo
@@ -237,10 +251,12 @@ jobs:
               echo "- None reported; the tests may not have run. See the run log."
             fi
             echo
-            if [ "$REFRESH" = failure ]; then
-              echo "Only the fixtures differ from sciscape.io, but opening the refresh pull request failed; see the run. To refresh by hand, run \`python .github/scripts/live.py refresh-fixtures\`."
-            else
+            if [ "$FAILED" != test_fixtures_match_the_live_site ]; then
               echo "The plugin may be broken for users."
+            elif [ "$REFRESH" = skipped ]; then
+              echo "Only the fixtures differ from sciscape.io. This run was not on main, so it opened no refresh pull request. To refresh by hand, run \`python .github/scripts/live.py refresh-fixtures\`."
+            else
+              echo "Only the fixtures differ from sciscape.io, but opening the refresh pull request failed; see the run. To refresh by hand, run \`python .github/scripts/live.py refresh-fixtures\`."
             fi
           } > body.md
           gh label create live-site --color B60205 --description "The Live site check is failing" --force
@@ -290,7 +306,9 @@ jobs:
       # The fixtures on main match the site again.
       - name: Close the fixture refresh pull request
         run: |
-          url=$(gh pr list --head live/refresh-fixtures --state open --json url --jq '.[0].url // empty')
+          # A fork's branch can have the same name; leave its pull request open.
+          url=$(gh pr list --head live/refresh-fixtures --state open --json url,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].url // empty')
           if [ -n "$url" ]; then
             gh pr close "$url" --delete-branch --comment "The [Live site check]($RUN_URL) passes without this change, so it is no longer needed."
           fi

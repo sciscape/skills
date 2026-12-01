@@ -155,6 +155,25 @@ def test_refresh_copies_a_changed_prompt(fixtures: Path, monkeypatch: pytest.Mon
         assert (fixtures / name).read_bytes() == (FIXTURES / name).read_bytes()
 
 
+def test_refresh_keeps_a_leading_newline(fixtures: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    prompt = "\n" + NEW_PROMPT
+    fake_site(monkeypatch, "# AGENTS.md\n", prompt)
+    live.refresh_fixtures(fixtures)
+    page = (fixtures / "campaign.html").read_text(encoding="utf-8")
+    assert live.sciscape.prompt_from_campaign_page(page) == prompt
+    assert live.refresh_fixtures(fixtures) == []
+
+
+def test_refresh_copies_line_endings_as_served(
+    fixtures: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_site(monkeypatch, "# AGENTS.md\r\nSecond line.\r\n", "One\r\nTwo")
+    assert live.refresh_fixtures(fixtures) == ["AGENTS.md", "campaign_prompt.txt", "campaign.html"]
+    assert (fixtures / "AGENTS.md").read_bytes() == b"# AGENTS.md\r\nSecond line.\r\n"
+    assert (fixtures / "campaign_prompt.txt").read_bytes() == b"One\r\nTwo"
+    assert live.refresh_fixtures(fixtures) == []
+
+
 def test_refresh_needs_a_prompt_box(fixtures: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (fixtures / "campaign.html").write_text("<html></html>", encoding="utf-8")
     fake_site(monkeypatch, "# AGENTS.md\n", NEW_PROMPT)

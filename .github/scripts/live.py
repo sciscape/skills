@@ -105,6 +105,11 @@ def failed(report: Path) -> list[str]:
     ]
 
 
+def _read(path: Path) -> str:
+    """Read a fixture without newline translation: fixtures copy the site's bytes."""
+    return path.read_bytes().decode("utf-8")
+
+
 def refresh_fixtures(fixtures: Path = FIXTURES) -> list[str]:
     """Copy the live prompt pages into `fixtures` and return the changed file names.
 
@@ -115,9 +120,12 @@ def refresh_fixtures(fixtures: Path = FIXTURES) -> list[str]:
     agents_md = sciscape.fetch(sciscape.origin() + sciscape.GUIDES["agents"])
     prompt = sciscape.campaign_prompt(FIXTURE_CAMPAIGN)[0]
     escaped = html.escape(prompt, quote=False).replace('"', "&quot;")
+    # A <pre> drops one newline right after its start tag, so a prompt that
+    # starts with one needs a second to keep it.
+    lead = "\n" if prompt.startswith("\n") else ""
     page, count = _PROMPT_PRE.subn(
-        lambda match: match[1] + escaped + match[3],
-        (fixtures / "campaign.html").read_text(encoding="utf-8"),
+        lambda match: match[1] + lead + escaped + match[3],
+        _read(fixtures / "campaign.html"),
     )
     if not count:
         raise SystemExit("tests/fixtures/campaign.html has no prompt <pre> to replace")
@@ -128,8 +136,8 @@ def refresh_fixtures(fixtures: Path = FIXTURES) -> list[str]:
         "campaign.html": page,
     }.items():
         path = fixtures / name
-        if path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+        if _read(path) != text:
+            path.write_bytes(text.encode("utf-8"))
             changed.append(name)
     return changed
 
