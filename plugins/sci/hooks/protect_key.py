@@ -19,7 +19,8 @@ are compared case-insensitively, because ~/.SCI/KEY.pem opens the same file.
 Covered:
 - Read, Edit, Write, MultiEdit, NotebookEdit and NotebookRead on a key
   (symlinks and relative paths are resolved).
-- Codex's apply_patch, on a patch that adds, updates, moves or deletes a key.
+- Codex's apply_patch, on a patch that adds, updates, moves or deletes a key,
+  whether Codex sends it as apply_patch or runs `apply_patch` in a shell command.
   Codex sends its shell commands as Bash, so the Bash checks below cover them.
 - Grep whose path (or, with no path, the working directory) is a key, the key
   folder, or any folder that contains them: Grep also searches hidden folders.
@@ -74,8 +75,13 @@ FILE_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "NotebookRea
 SEARCH_TOOLS = {"Grep"}
 # Codex edits files with apply_patch, matched by hooks.json's Edit and Write.
 # Its tool_input is {"command": "<patch text>"}; these lines name the files.
+# Codex ignores blank space around these lines, so an indented one still counts.
 PATCH_TOOL = "apply_patch"
-PATCH_PATH_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
+PATCH_COMMANDS = {"apply_patch", "applypatch"}
+PATCH_PATH_RE = re.compile(
+    r"^[ \t]*\*\*\*[ \t]+(?:Add File|Update File|Delete File|Move to):[ \t]*(.+)$", re.M
+)
+PATCH_REASON = "this patch writes, moves or deletes the SCI private signing key"
 
 # Case-insensitive path comparison where the filesystem usually is.
 CASE_INSENSITIVE = sys.platform in ("darwin", "win32")
@@ -362,6 +368,12 @@ class Ctx:
             if any(t == fp or t.startswith(prefix) for t in self.targets):
                 return True
         return False
+
+    def patches_key(self, patch: str) -> bool:
+        """True when a Codex patch adds, updates, moves or deletes a key."""
+        return any(
+            self.is_key([self.resolve(path.strip())]) for path in PATCH_PATH_RE.findall(patch)
+        )
 
     # -- text --------------------------------------------------------------
     def home_mentions(self) -> list[str]:
@@ -901,6 +913,10 @@ def check_segment(
         return generic(rest)
     if base == "eval":
         return analyze(" ".join(args), ctx.child())
+    if base in PATCH_COMMANDS:
+        if any(ctx.patches_key(text) for text in args + stdin_texts):
+            return deny(PATCH_REASON)
+        return generic(args)
     if base in CODE or PYTHON_RE.fullmatch(base):
         for text in args + stdin_texts:
             if ctx.names_key_in_code(text):
@@ -994,10 +1010,8 @@ def check(event: object) -> str | None:
             return analyze(command, ctx).reason
     elif tool == PATCH_TOOL:
         patch = data.get("command")
-        if isinstance(patch, str):
-            for path in PATCH_PATH_RE.findall(patch):
-                if ctx.is_key([ctx.resolve(path.strip())]):
-                    return "this patch writes, moves or deletes the SCI private signing key"
+        if isinstance(patch, str) and ctx.patches_key(patch):
+            return PATCH_REASON
     return None
 
 

@@ -196,6 +196,9 @@ def test_codex_patches_match_through_edit_and_write() -> None:
         (_patch("*** Update File: notes.md", "*** Move to: <H>/key.pem", "@@", "+x"), "deny"),
         (_patch("*** Update File: link.pem", "@@", "+x"), "deny"),  # symlink, relative
         (_patch("*** Add File: notes.md", "+x", "*** Update File: <H>/key.pem", "+y"), "deny"),
+        (_patch("  *** Delete File: <H>/key.pem"), "deny"),  # Codex ignores the padding
+        (_patch("\t*** Update File: <H>/key.pem  ", "@@", "+x"), "deny"),
+        (_patch("*** Delete File: <H>/key.pem").replace("\n", "\r\n"), "deny"),
         (_patch("*** Update File: <H>/key.pub.pem", "@@", "+x"), None),
         (_patch("*** Add File: <WORK>/notes.md", "+*** Update File: <H>/key.pem"), None),
         (_patch("*** Add File: <WORK>/notes.md", "+mentions <H>/key.pem"), None),
@@ -203,6 +206,41 @@ def test_codex_patches_match_through_edit_and_write() -> None:
 )
 def test_codex_apply_patch(keys: Keys, patch: str, expected: str | None) -> None:
     assert keys.decide("apply_patch", {"command": patch}) == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("apply_patch <<'EOF'\n" + _patch("*** Delete File: <H>/key.pem") + "EOF", "deny"),
+        (
+            "apply_patch <<EOF\n" + _patch("  *** Update File: <H>/key.pem", "@@", "+x") + "EOF",
+            "deny",
+        ),
+        ("applypatch <<'EOF'\n" + _patch("*** Add File: <H>/lab.pem", "+x") + "EOF", "deny"),
+        ("apply_patch '" + _patch("*** Delete File: <CUSTOM>") + "'", "deny"),
+        ('apply_patch "' + _patch("*** Delete File: <H>/key.pem") + '"', "deny"),
+        ("cd <H> && apply_patch <<'EOF'\n" + _patch("*** Delete File: key.pem") + "EOF", "deny"),
+        (
+            "echo ok; env apply_patch <<'EOF'\n" + _patch("*** Delete File: <H>/key.pem") + "EOF",
+            "deny",
+        ),
+        (
+            "apply_patch <<'EOF'\n" + _patch("*** Add File: notes.md", "+see <H>/key.pem") + "EOF",
+            None,
+        ),
+        (
+            "apply_patch <<'EOF'\n"
+            + _patch("*** Update File: <H>/key.pub.pem", "@@", "+x")
+            + "EOF",
+            None,
+        ),
+        ("cat <<'EOF'\n" + _patch("*** Delete File: <H>/key.pem") + "EOF", None),  # only text
+    ],
+)
+def test_codex_apply_patch_in_a_shell_command(
+    keys: Keys, command: str, expected: str | None
+) -> None:
+    assert keys.decide("Bash", {"command": command}) == expected
 
 
 @pytest.mark.parametrize(
