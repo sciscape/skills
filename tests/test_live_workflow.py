@@ -1,4 +1,4 @@
-"""Tests for the Live site workflow helpers in scripts/live.py."""
+"""Tests for the Live site workflow helpers in .github/scripts/live.py."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / ".github" / "scripts"))
 import live  # noqa: E402
 
 SHA = "a" * 40

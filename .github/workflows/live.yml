@@ -60,7 +60,7 @@ jobs:
       - name: Wait for sciscape.io to serve the deployed commit
         if: env.SCISCAPE_SHA != ''
         timeout-minutes: 7
-        run: python scripts/live.py wait "$SCISCAPE_SHA"
+        run: python .github/scripts/live.py wait "$SCISCAPE_SHA"
       - id: tests
         timeout-minutes: 5
         run: python -m pytest tests/test_live.py -v --junitxml=live-results.xml
@@ -70,7 +70,7 @@ jobs:
         id: results
         if: failure() && steps.tests.outcome == 'failure'
         run: |
-          failed=$(python scripts/live.py failed live-results.xml)
+          failed=$(python .github/scripts/live.py failed live-results.xml)
           delimiter="failed-$(openssl rand -hex 16)"
           printf 'failed<<%s\n%s\n%s\n' "$delimiter" "$failed" "$delimiter" >> "$GITHUB_OUTPUT"
 

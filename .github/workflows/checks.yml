@@ -78,3 +78,5 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pyrefly check
+      # Project mode skips dot-directories, so name the workflow helpers.
+      - run: pyrefly check .github/scripts/*.py
