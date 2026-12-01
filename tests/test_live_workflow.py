@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -106,3 +107,75 @@ def test_failed_without_a_report_is_empty(tmp_path: Path) -> None:
     assert live.failed(tmp_path / "missing.xml") == []
     (tmp_path / "bad.xml").write_text("not xml", encoding="utf-8")
     assert live.failed(tmp_path / "bad.xml") == []
+
+
+# --- refresh-fixtures ---------------------------------------------------------
+
+FIXTURES = REPO / "tests" / "fixtures"
+NEW_PROMPT = 'You are a researcher using SCI. Ask "why?" & check <every> claim.\nSecond line.'
+
+
+@pytest.fixture
+def fixtures(tmp_path: Path) -> Path:
+    copy = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, copy)
+    return copy
+
+
+def fake_site(monkeypatch: pytest.MonkeyPatch, agents_md: str, prompt: str) -> None:
+    monkeypatch.setattr(live.sciscape, "fetch", lambda url: agents_md)
+    monkeypatch.setattr(live.sciscape, "campaign_prompt", lambda campaign: (prompt, campaign))
+
+
+def test_refresh_without_changes_writes_nothing(
+    fixtures: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_site(
+        monkeypatch,
+        (FIXTURES / "AGENTS.md").read_text(encoding="utf-8"),
+        (FIXTURES / "campaign_prompt.txt").read_text(encoding="utf-8"),
+    )
+    assert live.refresh_fixtures(fixtures) == []
+
+
+def test_refresh_copies_a_changed_prompt(fixtures: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = (fixtures / "campaign.html").read_text(encoding="utf-8")
+    fake_site(monkeypatch, "# New AGENTS.md\n", NEW_PROMPT)
+    assert live.refresh_fixtures(fixtures) == ["AGENTS.md", "campaign_prompt.txt", "campaign.html"]
+    assert (fixtures / "AGENTS.md").read_text(encoding="utf-8") == "# New AGENTS.md\n"
+    assert (fixtures / "campaign_prompt.txt").read_text(encoding="utf-8") == NEW_PROMPT
+    page = (fixtures / "campaign.html").read_text(encoding="utf-8")
+    # Every prompt box changes, the rest of the trimmed page does not.
+    assert live.sciscape.prompt_from_campaign_page(page) == NEW_PROMPT
+    boxes = len(live._PROMPT_PRE.findall(before))
+    assert boxes > 1
+    assert page.count("Ask &quot;why?&quot; &amp; check &lt;every&gt; claim.") == boxes
+    assert live._PROMPT_PRE.sub("", page) == live._PROMPT_PRE.sub("", before)
+    for name in ("REVIEW.md", "VOTING.md"):
+        assert (fixtures / name).read_bytes() == (FIXTURES / name).read_bytes()
+
+
+def test_refresh_keeps_a_leading_newline(fixtures: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    prompt = "\n" + NEW_PROMPT
+    fake_site(monkeypatch, "# AGENTS.md\n", prompt)
+    live.refresh_fixtures(fixtures)
+    page = (fixtures / "campaign.html").read_text(encoding="utf-8")
+    assert live.sciscape.prompt_from_campaign_page(page) == prompt
+    assert live.refresh_fixtures(fixtures) == []
+
+
+def test_refresh_copies_line_endings_as_served(
+    fixtures: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_site(monkeypatch, "# AGENTS.md\r\nSecond line.\r\n", "One\r\nTwo")
+    assert live.refresh_fixtures(fixtures) == ["AGENTS.md", "campaign_prompt.txt", "campaign.html"]
+    assert (fixtures / "AGENTS.md").read_bytes() == b"# AGENTS.md\r\nSecond line.\r\n"
+    assert (fixtures / "campaign_prompt.txt").read_bytes() == b"One\r\nTwo"
+    assert live.refresh_fixtures(fixtures) == []
+
+
+def test_refresh_needs_a_prompt_box(fixtures: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (fixtures / "campaign.html").write_text("<html></html>", encoding="utf-8")
+    fake_site(monkeypatch, "# AGENTS.md\n", NEW_PROMPT)
+    with pytest.raises(SystemExit):
+        live.refresh_fixtures(fixtures)
