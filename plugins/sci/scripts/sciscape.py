@@ -32,6 +32,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -272,12 +273,18 @@ def full_prompt(campaign: str | None, question: str | None) -> tuple[str, str | 
 def read_question(args: argparse.Namespace) -> str | None:
     if args.question_file is None:
         return clean_question(args.question)
-    if args.question_file == "-":
-        return clean_question(sys.stdin.read())
+    return clean_question(read_text_file(args.question_file, "question file"))
+
+
+def read_text_file(value: str, what: str) -> str:
+    """UTF-8 text from a file, or from stdin for "-", whatever the locale."""
     try:
-        return clean_question(Path(args.question_file).read_text(encoding="utf-8"))
+        data = sys.stdin.buffer.read() if value == "-" else Path(value).read_bytes()
+        return data.decode("utf-8").replace("\r\n", "\n")
     except OSError as exc:
-        raise PluginError(f"could not read the question file: {exc}") from exc
+        raise PluginError(f"could not read the {what}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise PluginError(f"could not read the {what}: it is not UTF-8 text") from exc
 
 
 # --- run folders ------------------------------------------------------------
@@ -732,11 +739,7 @@ def _read_text_arg(value: str | None, what: str) -> str | None:
     """Text from a file, or stdin for "-", without surrounding blank space."""
     if value is None:
         return None
-    try:
-        text = sys.stdin.read() if value == "-" else Path(value).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise PluginError(f"could not read the {what}: {exc}") from exc
-    return text.strip() or None
+    return read_text_file(value, what).strip() or None
 
 
 def cmd_subagent_message(args: argparse.Namespace) -> str:
@@ -747,13 +750,14 @@ def cmd_subagent_message(args: argparse.Namespace) -> str:
     points at the same agent note and runs the same command the preloaded skill
     runs, so both hosts give agents the same text.
     """
-    script = Path(__file__).resolve()
-    note = PLUGIN_ROOT / "agents" / f"{args.role}.md"
+    # Paths are written as shell words: a folder name may hold spaces, $ or quotes.
+    python = ["python3", str(Path(__file__).resolve())]
+    note = shlex.quote(str(PLUGIN_ROOT / "agents" / f"{args.role}.md"))
     if args.role == "researcher":
-        root = Path(args.root).resolve()
+        command = shlex.join([*python, "claim", "--root", str(Path(args.root).resolve())])
         message = _read_text_arg(args.request_file, "request") or START_MESSAGE
         setup = (
-            f'2. Run: python3 "{script}" claim --root "{root}"\n'
+            f"2. Run: {command}\n"
             "   Its output is the run folder and request that the note says are "
             "already in your context.\n"
         )
@@ -764,15 +768,15 @@ def cmd_subagent_message(args: argparse.Namespace) -> str:
             raise PluginError("reviewer messages need --task-file, from the review command")
         message = task
         setup = (
-            f'2. Run: python3 "{script}" guide-text review\n'
+            f"2. Run: {shlex.join([*python, 'guide-text', 'review'])}\n"
             "   Its output is the sciscape review guide that the note says is already "
             "in your context.\n"
         )
         last = "Your message, naming the draft to review and the folder to work in:"
     return (
         f"You are the sci plugin's sciscape {args.role}. Before anything else:\n"
-        f"1. Read {note} from below its front matter to the end. It is your agent "
-        "note, as if it were your system prompt.\n"
+        f"1. Read the file {note}, from below its front matter to the end. It is your "
+        "agent note, as if it were your system prompt.\n"
         f"{setup}\n"
         f"{last}\n\n"
         f"{message}\n"
