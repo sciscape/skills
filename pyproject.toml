@@ -18,11 +18,14 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET"]
 ignore = ["RET505"]
 
 [tool.pyrefly]
-# Pyrefly skips dot-directories such as .github, so the workflow helpers live
-# in scripts/.
-project-includes = ["plugins", "scripts", "tests"]
+project-includes = ["plugins", "tests", ".github/scripts"]
+# Pyrefly's default excludes skip dot-directories, and so .github/scripts.
+# Use only the excludes listed here; project-includes already keeps out
+# virtual environments and node_modules.
+disable-project-excludes-heuristics = true
+project-excludes = ["**/__pycache__"]
 python-version = "3.11"
 # The tests and workflow helpers import modules after adding these folders to
 # sys.path at run time, which a type checker cannot follow. The hooks are
 # loaded by file path.
-search-path = ["plugins/sci/scripts", "scripts"]
+search-path = ["plugins/sci/scripts", ".github/scripts"]

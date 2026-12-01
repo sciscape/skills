@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "sci"
 FIXTURES = REPO / "tests" / "fixtures"
 sys.path.insert(0, str(PLUGIN / "scripts"))
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / ".github" / "scripts"))
 import sciscape  # noqa: E402
 from live import FIXTURE_CAMPAIGN  # noqa: E402
 
@@ -58,7 +58,7 @@ def test_every_linked_guide_is_known_and_served(agents_md: str) -> None:
 
 
 def test_fixtures_match_the_live_site(agents_md: str) -> None:
-    """If this fails, run `python scripts/live.py refresh-fixtures`."""
+    """If this fails, run `python .github/scripts/live.py refresh-fixtures`."""
     fixture_md = (FIXTURES / "AGENTS.md").read_text(encoding="utf-8")
     assert sciscape.prompt_from_agents_md(agents_md) == sciscape.prompt_from_agents_md(fixture_md)
     live = sciscape.campaign_prompt(FIXTURE_CAMPAIGN)[0]
