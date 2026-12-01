@@ -1,20 +1,49 @@
 name: Live site
 
-# Checks that sciscape.io still serves the prompt and guides the way the plugin
-# reads them. Runs weekly and on demand, not on pull requests, so a site outage
-# never blocks unrelated changes.
+# Checks that sciscape.io still serves the prompt, guides and campaign pages the
+# way the plugin reads them. Runs weekly, on demand, and after each sciscape
+# production deploy that changes those pages: sciscape/sciscape's Deploy
+# workflow sends a sciscape-deployed repository_dispatch with the deployed
+# commit. Never runs on pull requests, so a site outage never blocks unrelated
+# changes.
+#
+# A failure opens an issue titled "Live site check failing" and labelled
+# live-site, or comments on the open one. The next passing run on main closes
+# it. Set the LIVE_ALERT_ASSIGNEES repository variable (comma-separated logins)
+# to assign new alert issues.
 on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      sha:
+        description: Wait until sciscape.io serves this sciscape commit (optional)
+        type: string
+        default: ""
+  repository_dispatch:
+    types: [sciscape-deployed]
 
 permissions:
   contents: read
 
+# Back-to-back deploys queue rather than cancel; only the newest waits.
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+env:
+  ALERT_TITLE: Live site check failing
+
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A job that reaches this limit is cancelled, not failed, and then nothing
+    # alerts. The step limits below fail the job first when the site hangs.
+    timeout-minutes: 15
+    env:
+      SCISCAPE_SHA: ${{ github.event.client_payload.sha || inputs.sha }}
+    outputs:
+      failed: ${{ steps.results.outputs.failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +55,104 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: python -m pip install --group dev
-      - run: python -m pytest tests/test_live.py -v
+      # The deploy's own smoke check has already passed, but another edge
+      # location can still serve the previous Worker for a short while.
+      - name: Wait for sciscape.io to serve the deployed commit
+        if: env.SCISCAPE_SHA != ''
+        timeout-minutes: 7
+        run: python .github/scripts/live.py wait "$SCISCAPE_SHA"
+      - id: tests
+        timeout-minutes: 5
+        run: python -m pytest tests/test_live.py -v --junitxml=live-results.xml
         env:
           SCISCAPE_LIVE: "1"
+      - name: List failed tests
+        id: results
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          failed=$(python .github/scripts/live.py failed live-results.xml)
+          delimiter="failed-$(openssl rand -hex 16)"
+          printf 'failed<<%s\n%s\n%s\n' "$delimiter" "$failed" "$delimiter" >> "$GITHUB_OUTPUT"
+
+  alert:
+    needs: live
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EVENT: ${{ github.event_name }}
+      FAILED: ${{ needs.live.outputs.failed }}
+      SCISCAPE_SHA: ${{ github.event.client_payload.sha || inputs.sha }}
+      ASSIGNEES: ${{ vars.LIVE_ALERT_ASSIGNEES }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the alert issue
+        run: |
+          SCISCAPE_SHA=$(tr -d '[:space:]' <<< "$SCISCAPE_SHA" | tr '[:upper:]' '[:lower:]')
+          [[ "$SCISCAPE_SHA" =~ ^[0-9a-f]{40}$ ]] || SCISCAPE_SHA=
+          {
+            echo "The [Live site check]($RUN_URL) failed."
+            echo
+            case "$EVENT" in
+              repository_dispatch) echo "Trigger: sciscape deploy${SCISCAPE_SHA:+ of sciscape/sciscape@$SCISCAPE_SHA}" ;;
+              schedule) echo "Trigger: weekly run" ;;
+              *) echo "Trigger: manual run${SCISCAPE_SHA:+ after sciscape/sciscape@$SCISCAPE_SHA}" ;;
+            esac
+            echo
+            echo "Failed tests:"
+            if [ -n "$FAILED" ]; then
+              while IFS= read -r test; do
+                [ -z "$test" ] || echo "- \`$test\`"
+              done <<< "$FAILED"
+            else
+              echo "- None reported; the tests may not have run. See the run log."
+            fi
+            echo
+            echo "If only \`test_fixtures_match_the_live_site\` failed, sciscape changed its prompt on purpose: refresh \`tests/fixtures\` from the live pages. Any other failure means the plugin may be broken for users."
+          } > body.md
+          gh label create live-site --color B60205 --description "The Live site check is failing" --force
+          # Match the title too: the label alone could be on someone's own issue.
+          number=$(gh issue list --label live-site --state open --limit 100 --json number,title \
+            --jq 'map(select(.title == env.ALERT_TITLE)) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            url=$(gh issue create --title "$ALERT_TITLE" --label live-site --body-file body.md)
+            echo "$url"
+            # One login at a time, after the issue exists: a login GitHub
+            # cannot assign must not stop the alert.
+            IFS=',' read -ra logins <<< "$ASSIGNEES"
+            for login in "${logins[@]}"; do
+              login=$(tr -d '[:space:]' <<< "$login")
+              [ -n "$login" ] || continue
+              gh issue edit "$url" --add-assignee "$login" ||
+                echo "::warning::Could not assign the alert issue to $login."
+            done
+          fi
+
+  # Only main closes the alert: a manual run on another branch can pass while
+  # main still fails.
+  resolve:
+    needs: live
+    if: success() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Close the alert issue
+        run: |
+          # Assigned first so that a failed list stops the step.
+          numbers=$(gh issue list --label live-site --state open --limit 100 --json number,title \
+            --jq '.[] | select(.title == env.ALERT_TITLE) | .number')
+          for number in $numbers; do
+            gh issue close "$number" --comment "The [Live site check]($RUN_URL) passes again."
+          done
