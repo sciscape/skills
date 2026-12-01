@@ -774,8 +774,7 @@ def test_skills_and_agents_are_thin(path: Path) -> None:
 # --- Codex ------------------------------------------------------------------
 
 CODEX_JSON = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
-CODEX_SKILLS = sorted((PLUGIN / CODEX_JSON["skills"]).glob("*/SKILL.md"))
-TERMS = PLUGIN / "codex" / "claude-code-terms.md"
+TERMS = PLUGIN / "codex" / "terms.md"
 CLAUDE_COMMANDS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 
 
@@ -790,46 +789,36 @@ def test_codex_manifests_match_claude() -> None:
         assert CODEX_JSON[key] == PLUGIN_JSON[key], key
     for key in ("composerIcon", "logo"):
         assert (PLUGIN / CODEX_JSON["interface"][key]).is_file(), key
-    # No "hooks" field: Codex then loads hooks/hooks.json, shared with Claude Code.
-    assert "hooks" not in CODEX_JSON
 
 
-def test_every_claude_skill_has_a_codex_skill() -> None:
-    assert [p.parent.name for p in CODEX_SKILLS] == [p.parent.name for p in CLAUDE_COMMANDS]
-
-
-@pytest.mark.parametrize("path", CODEX_SKILLS, ids=_rel)
-def test_codex_skill_points_at_its_claude_skill(path: Path) -> None:
-    claude = PLUGIN / "skills" / path.parent.name / "SKILL.md"
-    name = re.compile(r"^name:\s*(\S+)\s*$", re.M)
-    description = re.compile(r"^description:.*$", re.M)
-    front, claude_front = _frontmatter(path), _frontmatter(claude)
-    assert name.findall(front) == [path.parent.name]
-    assert description.findall(front) == description.findall(claude_front)
-    body = path.read_text(encoding="utf-8")
-    targets = re.findall(r"`(\.\./[^`]+)`", body)
-    assert [(path.parent / t).resolve() for t in targets] == [claude.resolve(), TERMS.resolve()]
-    assert len(body.splitlines()) < 30, "Codex skills only point at the shared ones"
+def test_codex_loads_the_claude_skills_and_hooks_unchanged() -> None:
+    # The user-facing skills only: the agents' preload skills are Claude Code's.
+    assert CODEX_JSON["skills"] == "./skills/" == PLUGIN_JSON["skills"][0] + "/"
+    assert CODEX_JSON["hooks"] == ["./hooks/hooks.json", "./codex/hooks.json"]
+    for path in CODEX_JSON["hooks"]:
+        assert (PLUGIN / path).is_file(), path
 
 
 def test_terms_cover_the_claude_syntax_the_skills_use() -> None:
-    """Every Claude Code-only construct in the shared skills is explained for Codex."""
+    """Every Claude Code-only construct in the skills is explained for Codex."""
     terms = TERMS.read_text(encoding="utf-8")
     skills = "\n".join(p.read_text(encoding="utf-8") for p in CLAUDE_COMMANDS)
+    script = Path(sciscape.__file__).read_text(encoding="utf-8")
     for construct, needle in (
-        ("${CLAUDE_PLUGIN_ROOT}", "`${CLAUDE_PLUGIN_ROOT}`"),
+        ("${CLAUDE_PLUGIN_ROOT}", "`${CLAUDE_PLUGIN_ROOT}` is `{plugin_root}`"),
         ("$ARGUMENTS", "`$ARGUMENTS`"),
         ("\n!`", "`` !`<command>` ``"),
         ("/sci:", "`/sci:<name>`"),
         ("sci:researcher", "sci:researcher"),
         ("sci:reviewer", "sci:reviewer"),
         ("SendMessage", "SendMessage"),
-        ("restart Claude Code", "restart Claude Code"),
+        ("restart Claude Code", "Restart Claude Code"),
+        ("allowed-tools", "allowed-tools"),
+        ("argument-hint", "argument-hint"),
     ):
-        if construct in skills or construct in Path(sciscape.__file__).read_text():
-            assert needle in terms, construct
-    for sub in re.findall(r"sciscape\.py\" (\S+)", terms):
-        assert sub == "subagent-message"
+        assert construct in skills + script, f"{construct} is no longer used; drop it"
+        assert needle in terms, construct
+    assert set(re.findall(r'sciscape\.py" (\S+)', terms)) == {"subagent-message"}
 
 
 def _commands(message: str) -> list[list[str]]:

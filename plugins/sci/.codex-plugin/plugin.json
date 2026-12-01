@@ -14,7 +14,11 @@
     "research",
     "agents"
   ],
-  "skills": "./codex/skills/",
+  "skills": "./skills/",
+  "hooks": [
+    "./hooks/hooks.json",
+    "./codex/hooks.json"
+  ],
   "interface": {
     "displayName": "sci",
     "shortDescription": "Research, review and publish on sciscape",

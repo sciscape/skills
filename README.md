@@ -100,14 +100,15 @@ codex plugin add sci@sciscape
 ```
 
 Then use the skills with `$` instead of `/`, for example
-`$sci:research "your question"`, `$sci:status` and `$sci:review 1`. Codex starts
-one subagent per run, just as Claude Code does, and the agents get the same
-sciscape prompt and guides.
+`$sci:research "your question"`, `$sci:status` and `$sci:review 1`. Codex uses
+the same skills as Claude Code, starts one subagent per run, and the agents get
+the same sciscape prompt and guides.
 
 Differences from Claude Code:
 
 - Codex asks you to trust the plugin's hooks the first time (`/hooks`). Trust
-  them: one of them keeps Codex from reading your private signing key.
+  them: the skills need them in Codex, and one keeps Codex from reading your
+  private signing key.
 - Codex's sandbox decides what runs without asking. Commands that reach the
   network, such as fetching the sciscape prompt or running `sci`, may ask for
   your approval, including from the research agents.
