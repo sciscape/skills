@@ -17,8 +17,10 @@ SKILLS = sorted(p.parent.name for p in (PLUGIN / "skills").glob("*/SKILL.md"))
 TIMEOUT = 30
 
 
-def run_hook(stdin: str, plugin_root: str | None = None) -> subprocess.CompletedProcess[str]:
-    env = {k: v for k, v in os.environ.items() if k != "PLUGIN_ROOT"}
+def run_hook(
+    stdin: str, plugin_root: str | None = None, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = {**{k: v for k, v in os.environ.items() if k != "PLUGIN_ROOT"}, **(env or {})}
     if plugin_root:
         env["PLUGIN_ROOT"] = plugin_root
     return subprocess.run(
@@ -31,9 +33,11 @@ def run_hook(stdin: str, plugin_root: str | None = None) -> subprocess.Completed
     )
 
 
-def context(event: dict[str, object], plugin_root: str | None = None) -> str | None:
+def context(
+    event: dict[str, object], plugin_root: str | None = None, env: dict[str, str] | None = None
+) -> str | None:
     """The context the hook adds, or None when it stays silent."""
-    proc = run_hook(json.dumps(event), plugin_root)
+    proc = run_hook(json.dumps(event), plugin_root, env)
     assert proc.returncode == 0, proc.stderr
     if not proc.stdout.strip():
         return None
@@ -47,8 +51,15 @@ def prompt(text: str) -> dict[str, object]:
     return {"hook_event_name": "UserPromptSubmit", "prompt": text}
 
 
-def bash(command: str, tool: str = "Bash") -> dict[str, object]:
-    return {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command}}
+def bash(command: str, tool: str = "Bash", cwd: str | None = None) -> dict[str, object]:
+    event: dict[str, object] = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool,
+        "tool_input": {"command": command},
+    }
+    if cwd:
+        event["cwd"] = cwd
+    return event
 
 
 def skill_path(name: str, root: Path = PLUGIN) -> str:
@@ -105,6 +116,49 @@ def test_other_prompts_add_nothing(text: str) -> None:
 )
 def test_opening_a_skill_adds_the_terms(command: str) -> None:
     assert context(bash(command)) is not None
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd"),
+    [
+        ("cat SKILL.md", str(PLUGIN / "skills" / "research")),
+        ("cat skills/research/SKILL.md", str(PLUGIN)),
+        (f"cd {PLUGIN}/skills/research && cat SKILL.md", None),
+        (f"cd '{PLUGIN}' ; cd skills && sed -n 1,80p ./status/SKILL.md", None),
+        (f"cat {PLUGIN}//skills/./research/../vote/SKILL.md", None),
+        (f"cat {PLUGIN}/skills/*/SKILL.md", None),
+        (f"cat {PLUGIN}/skills/re[s]earch/SKILL.md", None),
+        ("cat $SCI_TEST_PLUGIN/skills/research/SKILL.md", None),
+        ('cat "${SCI_TEST_PLUGIN}/skills/research/SKILL.md"', None),
+        ("cat ~/plugin/skills/research/SKILL.md", None),
+        (f"cat '{PLUGIN}/skills/research/SKILL.md", None),  # unbalanced quote
+    ],
+)
+def test_other_ways_to_name_a_skill_file(tmp_path: Path, command: str, cwd: str | None) -> None:
+    (tmp_path / "plugin").symlink_to(PLUGIN, target_is_directory=True)
+    env = {"SCI_TEST_PLUGIN": str(PLUGIN), "HOME": str(tmp_path)}
+    assert context(bash(command, cwd=cwd), env=env) is not None
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd"),
+    [
+        ("cat SKILL.md", str(PLUGIN / "skills")),
+        ("cat SKILL.md", str(PLUGIN / "agents" / "skills" / "run-prompt")),
+        (f"cd {PLUGIN}/agents/skills/run-prompt && cat SKILL.md", None),
+        (f"cat {PLUGIN}/skills/*/README.md", None),
+        ("cat /elsewhere/*/SKILL.md", None),
+    ],
+)
+def test_other_skill_files_add_nothing(command: str, cwd: str | None) -> None:
+    assert context(bash(command, cwd=cwd)) is None
+
+
+def test_another_tools_plugin_root_is_not_passed_on(tmp_path: Path) -> None:
+    added = context(prompt("$sci:status"), plugin_root=str(tmp_path))
+    assert added is not None
+    assert f"`${{CLAUDE_PLUGIN_ROOT}}` is `{PLUGIN.resolve()}`" in added
+    assert str(tmp_path) not in added
 
 
 def test_codex_plugin_root_is_used(tmp_path: Path) -> None:

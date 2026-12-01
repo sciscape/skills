@@ -2,9 +2,9 @@ The sci plugin's skills are written for Claude Code. Follow the sci skill you ar
 using exactly as written, reading its Claude Code terms this way in Codex:
 
 - `${CLAUDE_PLUGIN_ROOT}` is `{plugin_root}`.
-- A line that is only `` !`<command>` ``: run the command before going on. Its
-  output stands where the line is, exactly as if it were written there. If it
-  fails, show the error and stop.
+- `` !`<command>` ``, alone on a line or inside one (``Project folder: !`pwd` ``):
+  run the command before going on. Its output stands in its place, exactly as if
+  it were written there. If it fails, show the error and stop.
 - `$ARGUMENTS` is the text the user gave with the skill, or their request in
   plain words.
 - `/sci:<name>` is the `$sci:<name>` skill. "Restart Claude Code" means restart
