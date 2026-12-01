@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "sci" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins" / "sci" / "scripts"))
 import sciscape
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
