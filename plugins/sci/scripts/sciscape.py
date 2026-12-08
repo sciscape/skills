@@ -66,6 +66,7 @@ GUIDES = {
     "campaigns": "/md/CAMPAIGNS.md",
     "voting": "/md/VOTING.md",
     "taste": "/md/TASTE.md",
+    "landscape": "/md/LANDSCAPE.md",
 }
 
 
