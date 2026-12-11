@@ -68,6 +68,8 @@ GUIDES = {
     "review": "/md/REVIEW.md",
     "campaigns": "/md/CAMPAIGNS.md",
     "voting": "/md/VOTING.md",
+    "taste": "/md/TASTE.md",
+    "landscape": "/md/LANDSCAPE.md",
 }
 
 

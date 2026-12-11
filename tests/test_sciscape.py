@@ -62,6 +62,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             f"/p/{SUPERSEDED}": lambda: self._ok(_body("campaign.html")),
             "/md/REVIEW.md": lambda: self._ok(_body("REVIEW.md")),
             "/md/VOTING.md": lambda: self._ok(_body("VOTING.md")),
+            "/md/TASTE.md": lambda: self._ok(_body("TASTE.md")),
+            "/md/LANDSCAPE.md": lambda: self._ok(_body("LANDSCAPE.md")),
             "/md/CAMPAIGNS.md": lambda: self._ok(b"# Campaigns and shared workflows\n\nFixture.\n"),
             "/md/PUBLISHING.md": lambda: self._redirect(f"{self.other_origin}/md/PUBLISHING.md"),
             "/short": lambda: self._short(),
@@ -640,7 +642,15 @@ def test_status_check_results(tmp_path: Path, runs: Path) -> None:
 # --- guides and preflight -----------------------------------------------------
 
 
-@pytest.mark.parametrize(("name", "fixture"), [("voting", "VOTING.md"), ("review", "REVIEW.md")])
+@pytest.mark.parametrize(
+    ("name", "fixture"),
+    [
+        ("voting", "VOTING.md"),
+        ("review", "REVIEW.md"),
+        ("taste", "TASTE.md"),
+        ("landscape", "LANDSCAPE.md"),
+    ],
+)
 def test_guide_text_is_source_line_plus_guide(
     tmp_path: Path, runs: Path, origin: str, name: str, fixture: str
 ) -> None:
