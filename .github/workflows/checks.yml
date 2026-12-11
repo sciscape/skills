@@ -60,6 +60,35 @@ jobs:
       - name: Validate the plugin
         run: .github/claude-code/node_modules/.bin/claude plugin validate plugins/sci --strict
 
+  codex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: .github/codex/package-lock.json
+      # The Codex version is pinned, with integrity hashes, in
+      # .github/codex/package-lock.json. Dependabot keeps it current.
+      - run: npm ci --no-audit --no-fund
+        working-directory: .github/codex
+      # Install the plugin from this checkout into an empty Codex home, the way a
+      # user would from GitHub, and check Codex lists it.
+      - name: Install the plugin in Codex
+        env:
+          CODEX: ${{ github.workspace }}/.github/codex/node_modules/.bin/codex
+        run: |
+          export CODEX_HOME="$RUNNER_TEMP/codex-home"
+          mkdir -p "$CODEX_HOME"
+          "$CODEX" plugin marketplace add "$GITHUB_WORKSPACE"
+          "$CODEX" plugin add sci@sciscape
+          "$CODEX" plugin list | tee "$RUNNER_TEMP/plugins.txt"
+          grep -q "sci@sciscape" "$RUNNER_TEMP/plugins.txt"
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10

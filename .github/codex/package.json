@@ -1,0 +1,8 @@
+{
+  "name": "sci-plugin-ci-codex",
+  "private": true,
+  "description": "Pins the Codex CLI that CI uses to check the plugin installs in Codex. Dependabot keeps it current.",
+  "devDependencies": {
+    "@openai/codex": "0.169.0"
+  }
+}

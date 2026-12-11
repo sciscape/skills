@@ -7,6 +7,7 @@ import http.server
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -778,3 +779,161 @@ def test_skills_and_agents_are_thin(path: Path) -> None:
     assert len(text.splitlines()) < 100, f"{path} should stay plumbing only"
     for phrase in ("ASD-STE100", "falsifiable", "usefulness rating"):
         assert phrase not in text, f"{path} embeds guide text"
+
+
+# --- Codex ------------------------------------------------------------------
+
+CODEX_JSON = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
+TERMS = PLUGIN / "codex" / "terms.md"
+CLAUDE_COMMANDS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
+
+
+def test_codex_manifests_match_claude() -> None:
+    market = json.loads((REPO / ".agents" / "plugins" / "marketplace.json").read_text())
+    claude_market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
+    entry = market["plugins"][0]
+    assert market["name"] == claude_market["name"]
+    assert entry["name"] == CODEX_JSON["name"] == PLUGIN_JSON["name"]
+    assert entry["source"] == {"source": "local", "path": claude_market["plugins"][0]["source"]}
+    for key in ("version", "description", "author", "homepage", "repository", "license"):
+        assert CODEX_JSON[key] == PLUGIN_JSON[key], key
+    for key in ("composerIcon", "logo"):
+        assert (PLUGIN / CODEX_JSON["interface"][key]).is_file(), key
+
+
+def test_codex_loads_the_claude_skills_and_hooks_unchanged() -> None:
+    # The user-facing skills only: the agents' preload skills are Claude Code's.
+    assert CODEX_JSON["skills"] == "./skills/" == PLUGIN_JSON["skills"][0] + "/"
+    assert CODEX_JSON["hooks"] == ["./hooks/hooks.json", "./codex/hooks.json"]
+    for path in CODEX_JSON["hooks"]:
+        assert (PLUGIN / path).is_file(), path
+
+
+def test_terms_cover_the_claude_syntax_the_skills_use() -> None:
+    """Every Claude Code-only construct in the skills is explained for Codex."""
+    terms = TERMS.read_text(encoding="utf-8")
+    skills = "\n".join(p.read_text(encoding="utf-8") for p in CLAUDE_COMMANDS)
+    script = Path(sciscape.__file__).read_text(encoding="utf-8")
+    for construct, needle in (
+        ("${CLAUDE_PLUGIN_ROOT}", "`${CLAUDE_PLUGIN_ROOT}` is `{plugin_root}`"),
+        ("$ARGUMENTS", "`$ARGUMENTS`"),
+        ("\n!`", "`` !`<command>` ``, alone on a line"),
+        (": !`pwd`", "or inside one (``Project folder: !`pwd` ``)"),
+        ("/sci:", "`/sci:<name>`"),
+        ("sci:researcher", "sci:researcher"),
+        ("sci:reviewer", "sci:reviewer"),
+        ("SendMessage", "SendMessage"),
+        ("restart Claude Code", "Restart Claude Code"),
+        ("allowed-tools", "allowed-tools"),
+        ("argument-hint", "argument-hint"),
+    ):
+        assert construct in skills + script, f"{construct} is no longer used; drop it"
+        assert needle in terms, construct
+    assert set(re.findall(r'sciscape\.py" (\S+)', terms)) == {"subagent-message"}
+
+
+def _note(message: str) -> Path:
+    """The agent note the message says to read, written as one shell word."""
+    line = re.search(r"^1\. Read the file (.+), from below its front matter", message, re.M)
+    assert line, message
+    [path] = shlex.split(line[1])
+    return Path(path)
+
+
+def _commands(message: str) -> list[list[str]]:
+    return [shlex.split(m) for m in re.findall(r"^\d\. Run: (.+)$", message, re.M)]
+
+
+def test_subagent_message_starts_a_researcher_like_claude_code(
+    tmp_path: Path, runs: Path, origin: str
+) -> None:
+    run(origin, tmp_path, "start")
+    message = run(UNUSED, tmp_path, "subagent-message", "researcher", "--root", str(runs)).stdout
+    assert _note(message) == (PLUGIN / "agents" / "researcher.md").resolve()
+    assert message.rstrip().endswith("\n\nStart your sciscape run.")
+    [command] = _commands(message)
+    assert command[:3] == ["python3", str(SCRIPT.resolve()), "claim"]
+    assert command[3:] == ["--root", str(runs.resolve())]
+    # The command in the message gives the agent exactly what Claude Code's
+    # preloaded run-prompt skill would.
+    proc = subprocess.run(
+        [sys.executable, *command[1:]], cwd="/", capture_output=True, text=True, timeout=TIMEOUT
+    )
+    assert proc.stdout.startswith(f"Run folder: {(runs / '1').resolve()}\n")
+
+
+def test_subagent_message_passes_a_request_unchanged(tmp_path: Path, runs: Path) -> None:
+    request = "Publish run 2, and don't `touch` $HOME.\n"
+    message = run(
+        UNUSED, tmp_path, "subagent-message", "researcher", "--root", str(runs),
+        "--request-file", "-", stdin=request,
+    ).stdout  # fmt: skip
+    assert message.endswith("The message you were started with:\n\n" + request)
+    assert "Start your sciscape run." not in message
+
+
+def test_subagent_message_quotes_paths_for_the_shell(tmp_path: Path, origin: str) -> None:
+    """A folder name with $, spaces or quotes reaches claim unchanged."""
+    runs = tmp_path / '$lab `notes` "it\'s"' / "sci-runs"
+    run(origin, tmp_path, "start", "--root", str(runs))
+    message = run(UNUSED, tmp_path, "subagent-message", "researcher", "--root", str(runs)).stdout
+    [line] = re.findall(r"^\d\. Run: (.+)$", message, re.M)
+    proc = subprocess.run(
+        line.replace("python3", shlex.quote(sys.executable), 1),
+        shell=True, cwd="/", env={**os.environ, "lab": "wrong"},
+        capture_output=True, text=True, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert proc.stdout.startswith(f"Run folder: {(runs / '1').resolve()}\n"), proc.stderr
+
+
+@pytest.mark.parametrize("option", ["--request-file", "--question-file"])
+def test_stdin_is_read_as_utf8_whatever_the_locale(
+    tmp_path: Path, runs: Path, origin: str, option: str
+) -> None:
+    text = "Publish run 2 — títle fix"
+    args = (
+        ("subagent-message", "researcher", "--root", str(runs))
+        if option == "--request-file"
+        else ("prompt",)
+    )
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), *args, option, "-"],
+        cwd=tmp_path,
+        env={
+            **os.environ, "SCISCAPE_ORIGIN": origin, "NO_PROXY": "127.0.0.1",
+            "no_proxy": "127.0.0.1", "LC_ALL": "C", "PYTHONUTF8": "0",
+            "PYTHONIOENCODING": "", "PYTHONCOERCECLOCALE": "0",
+        },
+        input=text.encode("utf-8"),
+        capture_output=True,
+        timeout=TIMEOUT,
+    )  # fmt: skip
+    assert proc.returncode == 0, proc.stderr
+    assert text in proc.stdout.decode("utf-8")
+
+
+def test_stdin_that_is_not_utf8_is_an_error_not_a_traceback(tmp_path: Path, runs: Path) -> None:
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "subagent-message", "researcher", "--request-file", "-"],
+        cwd=tmp_path, input=b"t\xedtle", capture_output=True, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert proc.returncode == 1
+    assert "UTF-8" in json.loads(proc.stderr)["error"]
+
+
+def test_subagent_message_starts_a_reviewer(tmp_path: Path, runs: Path) -> None:
+    make_draft(runs)
+    review = json.loads(run(UNUSED, tmp_path, "review", "1", "--root", str(runs)).stdout)
+    message = run(
+        UNUSED, tmp_path, "subagent-message", "reviewer", "--task-file", review["task_file"]
+    ).stdout
+    assert _note(message) == (PLUGIN / "agents" / "reviewer.md").resolve()
+    assert message.endswith("\n\n" + review["task"] + "\n")
+    [command] = _commands(message)
+    assert command[1:] == [str(SCRIPT.resolve()), "guide-text", "review"]
+
+
+def test_subagent_message_reviewer_needs_a_task(tmp_path: Path) -> None:
+    proc = run(UNUSED, tmp_path, "subagent-message", "reviewer")
+    assert proc.returncode == 1
+    assert "--task-file" in json.loads(proc.stderr)["error"]

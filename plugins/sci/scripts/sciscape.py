@@ -14,6 +14,8 @@ Commands:
   guide-text NAME                print a guide with its Source line
   review   RUN                   prepare a review folder and task line for a run's draft
   status                         list run folders and their drafts
+  subagent-message ROLE          the message that starts a researcher or reviewer on a
+                                 host without the plugin's agents (Codex)
 
 Run folders live in --root (default ./sci-runs); reviews live beside it in
 sci-reviews/. Skills pass an absolute --root so every command agrees.
@@ -30,6 +32,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -272,12 +275,18 @@ def full_prompt(campaign: str | None, question: str | None) -> tuple[str, str | 
 def read_question(args: argparse.Namespace) -> str | None:
     if args.question_file is None:
         return clean_question(args.question)
-    if args.question_file == "-":
-        return clean_question(sys.stdin.read())
+    return clean_question(read_text_file(args.question_file, "question file"))
+
+
+def read_text_file(value: str, what: str) -> str:
+    """UTF-8 text from a file, or from stdin for "-", whatever the locale."""
     try:
-        return clean_question(Path(args.question_file).read_text(encoding="utf-8"))
+        data = sys.stdin.buffer.read() if value == "-" else Path(value).read_bytes()
+        return data.decode("utf-8").replace("\r\n", "\n")
     except OSError as exc:
-        raise PluginError(f"could not read the question file: {exc}") from exc
+        raise PluginError(f"could not read the {what}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise PluginError(f"could not read the {what}: it is not UTF-8 text") from exc
 
 
 # --- run folders ------------------------------------------------------------
@@ -724,6 +733,58 @@ def cmd_status(args: argparse.Namespace) -> dict[str, object]:
     return {"root": str(Path(args.root).resolve()), "runs": rows}
 
 
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+START_MESSAGE = "Start your sciscape run."
+
+
+def _read_text_arg(value: str | None, what: str) -> str | None:
+    """Text from a file, or stdin for "-", without surrounding blank space."""
+    if value is None:
+        return None
+    return read_text_file(value, what).strip() or None
+
+
+def cmd_subagent_message(args: argparse.Namespace) -> str:
+    """The whole message for a host that has no plugin agents to start one with.
+
+    Claude Code starts the plugin's own agents, whose notes and preloaded skills
+    give them their context. Elsewhere a plain subagent gets this message: it
+    points at the same agent note and runs the same command the preloaded skill
+    runs, so both hosts give agents the same text.
+    """
+    # Paths are written as shell words: a folder name may hold spaces, $ or quotes.
+    python = ["python3", str(Path(__file__).resolve())]
+    note = shlex.quote(str(PLUGIN_ROOT / "agents" / f"{args.role}.md"))
+    if args.role == "researcher":
+        command = shlex.join([*python, "claim", "--root", str(Path(args.root).resolve())])
+        message = _read_text_arg(args.request_file, "request") or START_MESSAGE
+        setup = (
+            f"2. Run: {command}\n"
+            "   Its output is the run folder and request that the note says are "
+            "already in your context.\n"
+        )
+        last = "The message you were started with:"
+    else:
+        task = _read_text_arg(args.task_file, "review task")
+        if not task:
+            raise PluginError("reviewer messages need --task-file, from the review command")
+        message = task
+        setup = (
+            f"2. Run: {shlex.join([*python, 'guide-text', 'review'])}\n"
+            "   Its output is the sciscape review guide that the note says is already "
+            "in your context.\n"
+        )
+        last = "Your message, naming the draft to review and the folder to work in:"
+    return (
+        f"You are the sci plugin's sciscape {args.role}. Before anything else:\n"
+        f"1. Read the file {note}, from below its front matter to the end. It is your "
+        "agent note, as if it were your system prompt.\n"
+        f"{setup}\n"
+        f"{last}\n\n"
+        f"{message}\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sciscape.py", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -763,6 +824,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--root", default=RUNS_DIR)
     s.add_argument("--no-check", action="store_true", help="skip sci check")
     s.set_defaults(func=cmd_status)
+
+    sm = sub.add_parser(
+        "subagent-message", help="message that starts a plugin agent on hosts without them"
+    )
+    sm.add_argument("role", choices=["researcher", "reviewer"])
+    sm.add_argument("--root", default=RUNS_DIR, help="runs folder (researcher)")
+    sm.add_argument(
+        "--request-file", help="the user's request about a reopened run, or - (researcher)"
+    )
+    sm.add_argument("--task-file", help="the review command's task_file (reviewer)")
+    sm.set_defaults(func=cmd_subagent_message)
 
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
