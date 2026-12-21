@@ -768,6 +768,13 @@ def test_injected_commands_are_valid_and_allowed() -> None:
     assert found >= 4
 
 
+def test_reviewer_agent_gets_both_review_guides() -> None:
+    """sciscape's review guide tells each reviewer to read The Reviewer first."""
+    text = (PLUGIN / "agents" / "skills" / "review-guide" / "SKILL.md").read_text(encoding="utf-8")
+    guides = re.findall(r"^!`[^`]+ guide-text (\S+)`\s*$", text, re.M)
+    assert guides == ["review", "reviewer"]
+
+
 def test_skill_and_agent_count() -> None:
     assert len(SKILL_FILES) + len(AGENT_FILES) == 10
 

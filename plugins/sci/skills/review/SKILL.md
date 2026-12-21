@@ -1,6 +1,6 @@
 ---
 name: review
-description: Start an independent review of a sciscape draft. The reviewer agent starts with the exact review guide from sciscape.io. Use when the user wants a draft from a sciscape run reviewed.
+description: Start an independent review of a sciscape draft. The reviewer agent starts with the exact review guide and The Reviewer from sciscape.io. Use when the user wants a draft from a sciscape run reviewed.
 argument-hint: '<run number or draft path>'
 allowed-tools:
   - Bash(pwd)
@@ -30,7 +30,8 @@ Project folder: !`pwd`
 
 3. **Start one `sci:reviewer` agent** in the background. Its entire prompt is
    the `task` line from the output, unchanged. The agent loads the current
-   https://sciscape.io/md/REVIEW.md on its own when it starts. Do not tell it
+   https://sciscape.io/md/REVIEW.md and https://sciscape.io/md/REVIEWER.md on
+   its own when it starts. Do not tell it
    anything about the draft or about any earlier review.
 
 4. Tell the user the review started. When it finishes, pass on its verdict and main
