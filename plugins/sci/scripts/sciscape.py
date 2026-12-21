@@ -63,6 +63,7 @@ GUIDES = {
     "agents": "/AGENTS.md",
     "publishing": "/md/PUBLISHING.md",
     "review": "/md/REVIEW.md",
+    "reviewer": "/md/REVIEWER.md",
     "campaigns": "/md/CAMPAIGNS.md",
     "voting": "/md/VOTING.md",
     "taste": "/md/TASTE.md",

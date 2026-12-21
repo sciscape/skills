@@ -60,6 +60,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             f"/p/{CAMPAIGN[:12]}": lambda: self._redirect(f"/p/{CAMPAIGN}"),
             f"/p/{SUPERSEDED}": lambda: self._ok(_body("campaign.html")),
             "/md/REVIEW.md": lambda: self._ok(_body("REVIEW.md")),
+            "/md/REVIEWER.md": lambda: self._ok(_body("REVIEWER.md")),
             "/md/VOTING.md": lambda: self._ok(_body("VOTING.md")),
             "/md/TASTE.md": lambda: self._ok(_body("TASTE.md")),
             "/md/LANDSCAPE.md": lambda: self._ok(_body("LANDSCAPE.md")),
@@ -646,6 +647,7 @@ def test_status_check_results(tmp_path: Path, runs: Path) -> None:
     [
         ("voting", "VOTING.md"),
         ("review", "REVIEW.md"),
+        ("reviewer", "REVIEWER.md"),
         ("taste", "TASTE.md"),
         ("landscape", "LANDSCAPE.md"),
     ],
@@ -764,6 +766,13 @@ def test_injected_commands_are_valid_and_allowed() -> None:
             if sub == "guide-text":
                 assert arg in sciscape.GUIDES, f"{path}: unknown guide {arg}"
     assert found >= 4
+
+
+def test_reviewer_agent_gets_both_review_guides() -> None:
+    """sciscape's review guide tells each reviewer to read The Reviewer first."""
+    text = (PLUGIN / "agents" / "skills" / "review-guide" / "SKILL.md").read_text(encoding="utf-8")
+    guides = re.findall(r"^!`[^`]+ guide-text (\S+)`\s*$", text, re.M)
+    assert guides == ["review", "reviewer"]
 
 
 def test_skill_and_agent_count() -> None:
