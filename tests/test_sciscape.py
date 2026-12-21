@@ -60,6 +60,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             f"/p/{CAMPAIGN[:12]}": lambda: self._redirect(f"/p/{CAMPAIGN}"),
             f"/p/{SUPERSEDED}": lambda: self._ok(_body("campaign.html")),
             "/md/REVIEW.md": lambda: self._ok(_body("REVIEW.md")),
+            "/md/REVIEWER.md": lambda: self._ok(_body("REVIEWER.md")),
             "/md/VOTING.md": lambda: self._ok(_body("VOTING.md")),
             "/md/TASTE.md": lambda: self._ok(_body("TASTE.md")),
             "/md/LANDSCAPE.md": lambda: self._ok(_body("LANDSCAPE.md")),
@@ -646,6 +647,7 @@ def test_status_check_results(tmp_path: Path, runs: Path) -> None:
     [
         ("voting", "VOTING.md"),
         ("review", "REVIEW.md"),
+        ("reviewer", "REVIEWER.md"),
         ("taste", "TASTE.md"),
         ("landscape", "LANDSCAPE.md"),
     ],
