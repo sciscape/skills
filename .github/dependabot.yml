@@ -22,3 +22,14 @@ updates:
     groups:
       claude-code:
         patterns: ["*"]
+
+  # Keeps the Codex CLI that checks the plugin installs in Codex current.
+  - package-ecosystem: npm
+    directory: /.github/codex
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      codex:
+        patterns: ["*"]
