@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "enabled": true,
+  "sciscape": {
+    "origin": "https://sciscape.io",
+    "publish": {
+      "mode": "auto",
+      "account": "",
+      "archive": "",
+      "fallback_to_draft": true
+    }
+  },
+  "usage": {
+    "source": "auto",
+    "status_cache_path": "~/.cache/sci-leftover/usage.json",
+    "max_cache_age_minutes": 180,
+    "custom_command": null,
+    "windows": {
+      "five_hour": {
+        "enabled": true,
+        "trigger_within_minutes": 90,
+        "max_used_percent": 75,
+        "stop_at_percent": 92
+      },
+      "seven_day": {
+        "enabled": true,
+        "trigger_within_minutes": 720,
+        "max_used_percent": 85,
+        "stop_at_percent": 95
+      }
+    }
+  },
+  "runner": {
+    "command": "claude",
+    "model": null,
+    "permission_mode": "bypassPermissions",
+    "max_turns": 40,
+    "min_idle_minutes": 15,
+    "cooldown_minutes": 45,
+    "work_dir": "~/.local/share/sci-leftover/runs",
+    "log_dir": "~/.local/share/sci-leftover/logs",
+    "use_sci_plugin": false
+  },
+  "selection": {
+    "strategy": "round_robin",
+    "rotate_after_run": true
+  },
+  "targets": [
+    {
+      "id": "example-campaign",
+      "type": "campaign",
+      "enabled": true,
+      "campaign_id": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title": "Replace with a real Sciscape campaign digest",
+      "notes": "Focus on open subquestions with few citing papers."
+    },
+    {
+      "id": "example-field",
+      "type": "field",
+      "enabled": false,
+      "field": "machine-learning",
+      "notes": "Pick an active campaign in this field that needs a new test or replication."
+    },
+    {
+      "id": "example-question",
+      "type": "question",
+      "enabled": false,
+      "question": "Replace with your own falsifiable research question.",
+      "notes": "Standalone Sciscape publication."
+    },
+    {
+      "id": "example-custom",
+      "type": "custom",
+      "enabled": false,
+      "cwd": "~/projects/my-repo",
+      "prompt": "Investigate open TODOs or run benchmarks and write a short report in reports/."
+    }
+  ]
+}
