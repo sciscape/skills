@@ -106,7 +106,7 @@ jobs:
         run: |
           echo "::error::Set the SCISCAPE_BOT_CLIENT_ID variable and SCISCAPE_BOT_PRIVATE_KEY secret to open fixture refresh pull requests."
           exit 1
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: token
         with:
           client-id: ${{ vars.SCISCAPE_BOT_CLIENT_ID }}
